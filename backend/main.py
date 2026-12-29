@@ -7,11 +7,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import router as auth_router
 from .books import router as books_router
+from .customers import router as customers_router
 from .services.connection import engine
 
 app = FastAPI(title="smart-credit-ledger")
 app.include_router(auth_router)
 app.include_router(books_router)
+app.include_router(customers_router)
 
 frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
 if frontend_url:
