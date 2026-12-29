@@ -1,0 +1,92 @@
+.ledger-chat {
+  position: fixed;
+  z-index: 10;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: end;
+  gap: 12px;
+}
+
+.ledger-chat-launcher {
+  min-height: 46px;
+  border-radius: 999px;
+  box-shadow: 0 5px 16px #48291430;
+}
+
+.ledger-chat-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(380px, calc(100vw - 32px));
+  height: min(460px, calc(100dvh - 96px));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: 0 12px 40px #48291426;
+}
+
+.ledger-chat-panel[hidden] { display: none; }
+
+.ledger-chat-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px 9px 16px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.ledger-chat-header h2 {
+  font: 600 1rem/1.3 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: normal;
+  flex: 1;
+}
+
+.ledger-chat-close {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  background: transparent;
+}
+
+.ledger-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  font-size: .94rem;
+}
+
+.ledger-chat-log:focus-visible { outline-offset: -3px; }
+.ledger-chat-intro, .ledger-chat-status { color: var(--muted); }
+
+.ledger-chat-message {
+  align-self: flex-start;
+  max-width: 90%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #f3eee8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ledger-chat-message.ledger-chat-user {
+  align-self: flex-end;
+  background: #ffe7d7;
+}
+
+.ledger-chat-error { color: #982917; }
+
+.ledger-chat-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ledger-chat-form input { min-width: 0; }
+.ledger-chat-form button { flex: none; width: 46px; padding: 0; }

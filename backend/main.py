@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import router as auth_router
 from .books import router as books_router
+from .chat import router as chat_router
 from .customers import router as customers_router
 from .ledger import router as ledger_router
 from .services.connection import engine
@@ -14,6 +15,7 @@ from .services.connection import engine
 app = FastAPI(title="smart-credit-ledger")
 app.include_router(auth_router)
 app.include_router(books_router)
+app.include_router(chat_router)
 app.include_router(customers_router)
 app.include_router(ledger_router)
 
