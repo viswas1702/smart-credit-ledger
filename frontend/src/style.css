@@ -268,12 +268,16 @@ textarea { resize: vertical; }
 }
 .customer-open {
   flex: 1;
+  min-width: 0;
   text-align: start;
   background: transparent;
   color: var(--ink);
   padding: .5rem;
 }
 .customer-open:hover:not(:disabled) { background: #f2e8d5; }
+.customer-due { display: grid; gap: .2rem; text-align: end; font-variant-numeric: tabular-nums; }
+.customer-due span { color: var(--muted); font-size: .8rem; }
+.customer-due strong { white-space: nowrap; }
 .ledger-balance, .ledger-entry-amount { display: grid; gap: .3rem; text-align: end; }
 .ledger-balance strong { font-size: clamp(1.6rem, 4vw, 2.5rem); }
 .ledger-entry-amount span { font-size: .8rem; color: var(--muted); }

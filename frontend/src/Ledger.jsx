@@ -63,7 +63,8 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
 
   return (
     <>
-      <button className="button-secondary customer-back" type="button" disabled={saving} onClick={onBack}>
+      <button className="button-secondary customer-back" type="button" disabled={saving}
+        onClick={() => onBack(ledger?.balance_paise)}>
         ← Back to customers
       </button>
       <div className="workspace-heading">
