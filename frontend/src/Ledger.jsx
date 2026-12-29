@@ -1,0 +1,139 @@
+import React, { useEffect, useState } from "react";
+import { apiRequest } from "./api.js";
+
+const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+const dateTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
+export default function Ledger({ book, customer, token, onBack, onSessionExpired }) {
+  const [ledger, setLedger] = useState(null);
+  const [type, setType] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const path = `books/${book.id}/customers/${customer.id}/ledger`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiRequest(path, { token, signal: controller.signal })
+      .then(setLedger)
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        if (error.status === 401) onSessionExpired();
+        else setError(error.message);
+      });
+    return () => controller.abort();
+  }, [path, token, onSessionExpired, attempt]);
+
+  function chooseType(nextType) {
+    setError("");
+    setType(nextType);
+  }
+
+  async function saveTransaction(event) {
+    event.preventDefault();
+    if (saving) return;
+    const amount = new FormData(event.currentTarget).get("amount").trim();
+    if (!/^[0-9]{1,8}(\.[0-9]{1,2})?$/.test(amount)) {
+      setError("Enter a rupee amount with up to two decimal places.");
+      return;
+    }
+    const [whole, fraction = ""] = amount.split(".");
+    const paise = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+    if (paise === 0) {
+      setError("Enter an amount greater than zero.");
+      return;
+    }
+
+    setError("");
+    setSaving(true);
+    try {
+      setLedger(await apiRequest(path, {
+        method: "POST",
+        token,
+        body: { type, amount: paise }
+      }));
+      setType(null);
+    } catch (error) {
+      if (error.status === 401) onSessionExpired();
+      else setError(error.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <button className="button-secondary customer-back" type="button" disabled={saving} onClick={onBack}>
+        ← Back to customers
+      </button>
+      <div className="workspace-heading">
+        <div>
+          <h1>{customer.name}</h1>
+          <p className="book-count">{customer.phone}</p>
+        </div>
+        {ledger && (
+          <div className="ledger-balance">
+            <span>Amount owed</span>
+            <strong role="status">{rupees.format(ledger.balance_paise / 100)}</strong>
+          </div>
+        )}
+      </div>
+
+      {!ledger && !error && <p role="status">Loading ledger…</p>}
+      {!ledger && error && (
+        <>
+          <p className="auth-error" role="alert">{error}</p>
+          <button className="button-secondary customer-retry" type="button" onClick={() => {
+            setError("");
+            setAttempt(value => value + 1);
+          }}>Try again</button>
+        </>
+      )}
+      {ledger && (
+        <>
+          <div className="ledger-actions">
+            <button type="button" aria-pressed={type === "credit"} disabled={saving}
+              onClick={() => chooseType("credit")}>Give credit</button>
+            <button className="button-secondary" type="button" aria-pressed={type === "payment"}
+              disabled={saving || ledger.balance_paise === 0}
+              onClick={() => chooseType("payment")}>Record payment</button>
+          </div>
+          {type && (
+            <form key={type} className="book-form ledger-form" onSubmit={saveTransaction}>
+              <h2>{type === "credit" ? "Give credit" : "Record payment"}</h2>
+              <label htmlFor="ledger-amount">Amount (₹)</label>
+              <input id="ledger-amount" name="amount" inputMode="decimal" placeholder="0.00"
+                maxLength={11} required disabled={saving} />
+              {error && <p className="auth-error" role="alert">{error}</p>}
+              <div className="book-form-actions">
+                <button type="submit" disabled={saving}>{saving ? "Saving…" : "Save entry"}</button>
+                <button className="button-secondary" type="button" disabled={saving}
+                  onClick={() => chooseType(null)}>Cancel</button>
+              </div>
+            </form>
+          )}
+          <section className="customer-list-panel" aria-labelledby="ledger-heading">
+            <h2 id="ledger-heading">Transaction history</h2>
+            {ledger.transactions.length === 0 && <p>No transactions yet.</p>}
+            {ledger.transactions.length > 0 && (
+              <ul className="customer-list">
+                {ledger.transactions.map(entry => (
+                  <li key={entry.id}>
+                    <div className="book-summary">
+                      <strong>{entry.type === "credit" ? "Credit" : "Payment"}</strong>
+                      <span><time dateTime={entry.created_at}>{dateTime.format(new Date(entry.created_at))}</time></span>
+                    </div>
+                    <div className="ledger-entry-amount">
+                      <strong>{entry.type === "credit" ? "+" : "−"}{rupees.format(entry.amount / 100)}</strong>
+                      <span>Balance {rupees.format(entry.balance_paise / 100)}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </>
+  );
+}

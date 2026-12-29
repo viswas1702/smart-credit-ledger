@@ -1,0 +1,48 @@
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, insert
+from sqlalchemy.pool import StaticPool
+
+from backend import ledger
+from backend.auth import signed_in_phone
+from backend.main import app
+from database.auth_tables import users
+from database.book_tables import books
+from database.customer_tables import customers
+from database.transaction_tables import transactions
+
+
+def test_ledger_scopes_entries_and_tracks_the_balance(monkeypatch):
+    engine = create_engine(
+        "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+    )
+    transactions.metadata.create_all(engine)
+    monkeypatch.setattr(ledger, "engine", engine)
+    owner = "+919876543210"
+    monkeypatch.setitem(app.dependency_overrides, signed_in_phone, lambda: owner)
+    with engine.begin() as connection:
+        connection.execute(insert(users).values(phone=owner))
+        connection.execute(insert(books), [
+            {"id": 1, "owner_phone": owner, "business_name": "First shop"},
+            {"id": 2, "owner_phone": owner, "business_name": "Second shop"},
+        ])
+        connection.execute(insert(customers).values(id=1, book_id=1, name="Ravi", phone="9876543211"))
+
+    path = "/api/books/1/customers/1/ledger"
+    with TestClient(app) as client:
+        assert client.get(path).json() == {"balance_paise": 0, "transactions": []}
+        credit = client.post(path, json={"type": "credit", "amount": 50_000})
+        assert credit.status_code == 201
+        assert credit.json()["balance_paise"] == 50_000
+
+        payment = client.post(path, json={"type": "payment", "amount": 20_000})
+        assert payment.status_code == 201
+        history = client.get(path).json()
+        assert history["balance_paise"] == 30_000
+        assert [entry["balance_paise"] for entry in history["transactions"]] == [30_000, 50_000]
+
+        assert client.post(path, json={"type": "payment", "amount": 30_001}).status_code == 409
+        assert client.post(path, json={"type": "credit", "amount": 0}).status_code == 422
+        assert client.get("/api/books/2/customers/1/ledger").status_code == 404
+        assert client.get(path).json() == history
+
+    engine.dispose()

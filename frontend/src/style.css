@@ -266,6 +266,19 @@ textarea { resize: vertical; }
   padding: .9rem 0;
   border-top: 1px solid var(--line);
 }
+.customer-open {
+  flex: 1;
+  text-align: start;
+  background: transparent;
+  color: var(--ink);
+  padding: .5rem;
+}
+.customer-open:hover:not(:disabled) { background: #f2e8d5; }
+.ledger-balance, .ledger-entry-amount { display: grid; gap: .3rem; text-align: end; }
+.ledger-balance strong { font-size: clamp(1.6rem, 4vw, 2.5rem); }
+.ledger-entry-amount span { font-size: .8rem; color: var(--muted); }
+.ledger-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-bottom: 1.25rem; }
+.ledger-form { margin-bottom: 1.25rem; }
 .book-note { font-size: .85rem; margin: .55rem 0 0; }
 .optional { color: var(--muted); font-weight: 400; }
 

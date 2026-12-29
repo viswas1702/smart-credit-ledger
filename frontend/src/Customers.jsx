@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
+import Ledger from "./Ledger.jsx";
 
 export default function Customers({ book, token, onBack, onSessionExpired }) {
   const [customers, setCustomers] = useState(null);
   const [search, setSearch] = useState("");
+  const [openCustomer, setOpenCustomer] = useState(null);
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -64,6 +66,11 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
     customer.name.toLowerCase().includes(term)
     || (/^[+0-9\s()-]+$/.test(term) && phoneTerm && customer.phone.includes(phoneTerm))
   ).sort((first, second) => first.name.localeCompare(second.name));
+
+  if (openCustomer) {
+    return <Ledger key={openCustomer.id} book={book} customer={openCustomer} token={token}
+      onBack={() => setOpenCustomer(null)} onSessionExpired={onSessionExpired} />;
+  }
 
   return (
     <>
@@ -130,10 +137,11 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
                 <ul className="customer-list">
                   {matchingCustomers.map(customer => (
                     <li key={customer.id}>
-                      <div className="book-summary">
+                      <button className="book-summary customer-open" type="button"
+                        onClick={() => setOpenCustomer(customer)}>
                         <strong>{customer.name}</strong>
                         <span>{customer.phone}</span>
-                      </div>
+                      </button>
                       <button className="button-secondary" type="button"
                         aria-label={`Edit ${customer.name}`} onClick={() => openForm(customer)}>Edit</button>
                     </li>
