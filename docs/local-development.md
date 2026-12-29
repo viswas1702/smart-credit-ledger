@@ -13,8 +13,12 @@ Create `.env` from [the backend example](../.env.example) if you don't already h
 | `TWILIO_AUTH_TOKEN` | The account Auth Token. |
 | `TWILIO_VERIFY_SERVICE_SID` | The Verify service SID beginning with `VA`. |
 | `FRONTEND_URL` | Optional allowed browser origin. Leave blank for Vite's local API proxy. |
+| `GEMINI_API_KEY` | Key from [Google AI Studio](https://aistudio.google.com/api-keys). Set it on the backend to enable chat for signed-in users. |
+| `GEMINI_MODEL` | Optional Gemini Developer API model ID. Defaults to `gemini-3.5-flash-lite`. |
 
 The Twilio settings are required for real SMS sign-in. With a trial account, use a trial-verified recipient. Keep the database URL and Auth Token private.
+
+After adding the Gemini API key, restart the backend and open **Ask AI** at the bottom of the signed-in dashboard. Chat sends the recent conversation to Gemini. Keep the key in the backend environment and avoid entering private customer details in chat.
 
 ## Start the backend
 

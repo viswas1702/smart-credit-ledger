@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Books from "./Books.jsx";
+import Chat from "./Chat.jsx";
 import Icon from "./Icon.jsx";
 import shop from "./shop.svg";
 import { apiRequest } from "./api.js";
@@ -209,6 +210,7 @@ export default function SignIn() {
           </div>
         )}
       </main>
+      {user && <Chat key={token} token={token} onSessionExpired={sessionExpired} />}
     </div>
   );
 }

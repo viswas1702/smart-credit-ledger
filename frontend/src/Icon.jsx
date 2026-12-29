@@ -12,7 +12,9 @@ const paths = {
   people: "M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M18 4q5 3 0 6m1 4q3 1 3 6",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2",
   credit: "M5 19 19 5M7 5h12v12",
-  payment: "M19 5 5 19M5 7v12h12"
+  payment: "M19 5 5 19M5 7v12h12",
+  chat: "M20 11a7 7 0 0 1-7 7H8l-4 3v-7a7 7 0 0 1 7-10h2a7 7 0 0 1 7 7ZM8 10h8m-8 4h5",
+  close: "m6 6 12 12M18 6 6 18"
 };
 
 export default function Icon({ name }) {
