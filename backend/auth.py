@@ -109,11 +109,15 @@ def session_hash(credentials: HTTPAuthorizationCredentials | None = Depends(bear
     return token_hash(credentials.credentials)
 
 
-@router.get("/me")
-def current_user(response: Response, digest: str = Depends(session_hash)):
+def signed_in_phone(digest: str = Depends(session_hash)):
     phone = find_session(digest)
     if phone is None:
         raise HTTPException(401, "Session expired. Sign in again.")
+    return phone
+
+
+@router.get("/me")
+def current_user(response: Response, phone: str = Depends(signed_in_phone)):
     response.headers["Cache-Control"] = "no-store"
     return {"phone": phone}
 

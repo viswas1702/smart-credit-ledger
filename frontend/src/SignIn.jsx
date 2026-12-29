@@ -1,26 +1,32 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import Books from "./Books.jsx";
+import { apiRequest } from "./api.js";
 
-const apiUrl = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
 const sessionKey = "ledger.session";
 
-async function authRequest(path, { body, token, method = "GET", signal } = {}) {
-  const headers = {};
-  if (body) headers["Content-Type"] = "application/json";
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(`${apiUrl}/api/auth/${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-    signal,
-    cache: "no-store"
-  });
-  if (response.status === 204) return;
-  const data = await response.json();
-  if (!response.ok) {
-    const message = typeof data.detail === "string" ? data.detail : "Check your details and try again.";
-    throw Object.assign(new Error(message), { status: response.status });
-  }
-  return data;
+function PageHeader({ user, busy, onSignOut }) {
+  return (
+    <header className="site-header">
+      <div className="site-header-inner">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
+          <span className="brand-name">Smart Credit Ledger</span>
+        </div>
+        {user && (
+          <div className="account-bar">
+            <span>{user.phone}</span>
+            <button className="button-secondary" type="button" disabled={busy} onClick={onSignOut}>
+              Sign out
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function authRequest(path, options) {
+  return apiRequest(`auth/${path}`, options);
 }
 
 export default function SignIn() {
@@ -36,6 +42,13 @@ export default function SignIn() {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const sessionExpired = useCallback(() => {
+    sessionStorage.removeItem(sessionKey);
+    setToken(null);
+    setUser(null);
+    setError("Session expired. Sign in again.");
+  }, []);
 
   useEffect(() => {
     if (!restoring) return;
@@ -136,45 +149,52 @@ export default function SignIn() {
     }
   }
 
-  if (restoring) return <p role="status">Checking your session…</p>;
-
   return (
     <>
-      <h1>{user ? "You’re signed in" : codeSent ? "Enter verification code" : "Sign in"}</h1>
-      {user ? (
-        <>
-          <p>{user.phone}</p>
-          <button disabled={busy} onClick={signOut}>Sign out</button>
-        </>
-      ) : (
-        <form onSubmit={submit}>
-          {codeSent ? (
-            <>
-              <p>We sent a code to {phone}.</p>
-              <label htmlFor="code">Six-digit code</label>
-              <input key="code" id="code" inputMode="numeric" autoComplete="one-time-code"
-                pattern="[0-9]{6}" maxLength={6} required value={code}
-                onChange={event => setCode(event.target.value)} />
-            </>
-          ) : (
-            <>
-              <label htmlFor="phone">Mobile number</label>
-              <input key="phone" id="phone" type="tel" autoComplete="tel" maxLength={24}
-                required value={phone} onChange={event => setPhone(event.target.value)} />
-            </>
-          )}
-          <button type="submit" disabled={busy}>{codeSent ? "Verify code" : "Send code"}</button>
-          {codeSent && (
-            <div className="auth-actions">
-              <button type="button" disabled={busy || secondsLeft > 0} onClick={sendCode}>
-                {secondsLeft > 0 ? `Resend in ${secondsLeft}s` : "Resend code"}
-              </button>
-              <button type="button" disabled={busy} onClick={resetCode}>Change number</button>
-            </div>
-          )}
-        </form>
-      )}
-      {error && <p className="auth-error" role="alert">{error}</p>}
+      <PageHeader user={user} busy={busy} onSignOut={signOut} />
+      <main className="site-main">
+        {restoring ? (
+          <p className="auth-card" role="status">Checking your session…</p>
+        ) : (
+          <div className={user ? "workspace" : "auth-card"}>
+            {user ? (
+              <Books token={token} onSessionExpired={sessionExpired} />
+            ) : (
+              <form onSubmit={submit}>
+                <h1>{codeSent ? "Verify your number" : "Sign in"}</h1>
+                {codeSent ? (
+                  <>
+                    <p className="form-intro">Enter the code we sent to <strong>{phone}</strong>.</p>
+                    <label htmlFor="code">Six-digit code</label>
+                    <input key="code" id="code" className="code-input" inputMode="numeric" autoComplete="one-time-code"
+                      pattern="[0-9]{6}" maxLength={6} required value={code}
+                      onChange={event => setCode(event.target.value)} />
+                  </>
+                ) : (
+                  <>
+                    <p className="form-intro">We’ll text you a one-time code.</p>
+                    <label htmlFor="phone">Mobile number</label>
+                    <input key="phone" id="phone" type="tel" autoComplete="tel" maxLength={24}
+                      required value={phone} onChange={event => setPhone(event.target.value)} />
+                  </>
+                )}
+                <button className="auth-submit" type="submit" disabled={busy}>
+                  {codeSent ? "Verify code" : "Send code"}
+                </button>
+                {codeSent && (
+                  <div className="auth-actions">
+                    <button type="button" disabled={busy || secondsLeft > 0} onClick={sendCode}>
+                      {secondsLeft > 0 ? `Resend in ${secondsLeft}s` : "Resend code"}
+                    </button>
+                    <button type="button" disabled={busy} onClick={resetCode}>Change number</button>
+                  </div>
+                )}
+              </form>
+            )}
+            {error && <p className="auth-error" role="alert">{error}</p>}
+          </div>
+        )}
+      </main>
     </>
   );
 }
