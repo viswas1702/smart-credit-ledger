@@ -44,5 +44,11 @@ def test_ledger_scopes_entries_and_tracks_the_balance(monkeypatch):
         assert client.post(path, json={"type": "credit", "amount": 0}).status_code == 422
         assert client.get("/api/books/2/customers/1/ledger").status_code == 404
         assert client.get(path).json() == history
+        assert client.get("/api/books/2/customers/1/ledger/report.pdf").status_code == 404
+        report = client.get(f"{path}/report.pdf")
+        assert report.status_code == 200
+        assert report.headers["content-type"] == "application/pdf"
+        assert report.headers["cache-control"] == "no-store"
+        assert report.content.startswith(b"%PDF-")
 
     engine.dispose()

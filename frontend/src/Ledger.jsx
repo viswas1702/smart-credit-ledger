@@ -10,7 +10,10 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
   const path = `books/${book.id}/customers/${customer.id}/ledger`;
+  const reportName = `customer-${customer.id}-statement.pdf`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,6 +61,27 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
       else setError(error.message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function downloadReport() {
+    setDownloading(true);
+    setDownloadError("");
+    try {
+      const pdf = await apiRequest(`${path}/report.pdf`, { token, asPdf: true });
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = reportName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (error) {
+      if (error.status === 401) onSessionExpired();
+      else setDownloadError(error.message);
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -114,7 +138,12 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
             </form>
           )}
           <section className="customer-list-panel" aria-labelledby="ledger-heading">
-            <h2 id="ledger-heading">Transaction history</h2>
+            <div className="customer-list-heading">
+              <h2 id="ledger-heading">Transaction history</h2>
+              <button className="button-secondary" type="button" disabled={saving || downloading}
+                onClick={downloadReport}>{downloading ? "Preparing PDF…" : "Download PDF"}</button>
+            </div>
+            {downloadError && <p className="auth-error" role="alert">{downloadError}</p>}
             {ledger.transactions.length === 0 && <p>No transactions yet.</p>}
             {ledger.transactions.length > 0 && (
               <ul className="customer-list">

@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import Connection, case, func, insert, select
+from sqlalchemy.engine import RowMapping
 
 from database.book_tables import books
 from database.customer_tables import customers
@@ -29,12 +30,13 @@ class CustomerDetails(BaseModel):
         return normalized
 
 
-def require_owned_book(connection: Connection, book_id: int, owner_phone: str) -> None:
-    book = connection.scalar(select(books.c.id).where(
+def require_owned_book(connection: Connection, book_id: int, owner_phone: str) -> RowMapping:
+    book = connection.execute(select(books.c.business_name, books.c.location).where(
         books.c.id == book_id, books.c.owner_phone == owner_phone
-    ))
+    )).mappings().one_or_none()
     if book is None:
         raise HTTPException(404, "Book not found.")
+    return book
 
 
 @router.get("")
@@ -47,11 +49,14 @@ def list_customers(book_id: int, response: Response, phone: str = Depends(signed
                 (transactions.c.type == "credit", transactions.c.amount),
                 else_=-transactions.c.amount,
             )).label("balance_paise"),
+            func.max(transactions.c.created_at).label("last_transaction_at"),
         ).join(customers, customers.c.id == transactions.c.customer_id).where(
             customers.c.book_id == book_id
         ).group_by(transactions.c.customer_id).subquery()
         query = select(
-            *customer_fields, func.coalesce(balances.c.balance_paise, 0).label("balance_paise")
+            *customer_fields,
+            func.coalesce(balances.c.balance_paise, 0).label("balance_paise"),
+            balances.c.last_transaction_at,
         ).outerjoin(balances, balances.c.customer_id == customers.c.id).where(
             customers.c.book_id == book_id
         ).order_by(

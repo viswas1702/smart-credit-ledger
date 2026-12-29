@@ -1,6 +1,6 @@
 const apiUrl = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
 
-export async function apiRequest(path, { body, token, method = "GET", signal } = {}) {
+export async function apiRequest(path, { body, token, method = "GET", signal, asPdf = false } = {}) {
   const headers = {};
   if (body) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -12,6 +12,12 @@ export async function apiRequest(path, { body, token, method = "GET", signal } =
     cache: "no-store"
   });
   if (response.status === 204) return;
+  if (response.ok && asPdf) {
+    if (!response.headers.get("Content-Type")?.startsWith("application/pdf")) {
+      throw new Error("The server did not return a PDF.");
+    }
+    return response.blob();
+  }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const message = typeof data?.detail === "string" ? data.detail : "Something went wrong. Try again.";
