@@ -1,0 +1,29 @@
+import os
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from .database import engine
+
+app = FastAPI(title="smart-credit-ledger")
+
+frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+if frontend_url:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[frontend_url],
+        allow_methods=["*"],
+        allow_headers=["Content-Type"],
+    )
+
+
+@app.get("/api/health")
+def health():
+    try:
+        with engine.connect() as connection:
+            connection.scalar(text("SELECT 1"))
+    except SQLAlchemyError as error:
+        raise HTTPException(status_code=503, detail="Database unavailable") from error
+    return {"status": "ok"}
