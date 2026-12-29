@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
+import Customers from "./Customers.jsx";
 
 const geoapifyKey = (import.meta.env.VITE_GEOAPIFY_API_KEY || "").trim();
 
@@ -50,6 +51,7 @@ async function lookupLocation({ latitude, longitude }) {
 export default function Books({ token, onSessionExpired }) {
   const [books, setBooks] = useState(null);
   const [search, setSearch] = useState("");
+  const [view, setView] = useState("grid");
   const [openBook, setOpenBook] = useState(null);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -145,11 +147,8 @@ export default function Books({ token, onSessionExpired }) {
 
   if (openBook) {
     return (
-      <div className="book-detail">
-        <button className="button-secondary" type="button" onClick={() => setOpenBook(null)}>Back to books</button>
-        <h1 className="book-title">{openBook.business_name}</h1>
-        {openBook.location && <p>{openBook.location}</p>}
-      </div>
+      <Customers key={openBook.id} book={openBook} token={token}
+        onBack={() => setOpenBook(null)} onSessionExpired={onSessionExpired} />
     );
   }
 
@@ -197,9 +196,13 @@ export default function Books({ token, onSessionExpired }) {
                 {visibleBooks.length} {visibleBooks.length === 1 ? "match" : "matches"}
               </span>
             )}
+            <div className="view-switch" role="group" aria-label="Book layout">
+              <button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>Grid</button>
+              <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
+            </div>
           </div>
           {visibleBooks.length ? (
-            <ul className="book-list">
+            <ul className={view === "list" ? "book-list book-list-rows" : "book-list"}>
               {visibleBooks.map(book => (
                 <li key={book.id}>
                   <button type="button" onClick={() => setOpenBook(book)}>

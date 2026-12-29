@@ -160,7 +160,7 @@ export default function SignIn() {
             {user ? (
               <Books token={token} onSessionExpired={sessionExpired} />
             ) : (
-              <form onSubmit={submit}>
+              <form onSubmit={submit} aria-busy={busy}>
                 <h1>{codeSent ? "Verify your number" : "Sign in"}</h1>
                 {codeSent ? (
                   <>
@@ -179,7 +179,7 @@ export default function SignIn() {
                   </>
                 )}
                 <button className="auth-submit" type="submit" disabled={busy}>
-                  {codeSent ? "Verify code" : "Send code"}
+                  {codeSent ? "Verify code" : "Send code"} <span aria-hidden="true">→</span>
                 </button>
                 {codeSent && (
                   <div className="auth-actions">
@@ -189,9 +189,10 @@ export default function SignIn() {
                     <button type="button" disabled={busy} onClick={resetCode}>Change number</button>
                   </div>
                 )}
+                {error && <p className="auth-error" role="alert">{error}</p>}
               </form>
             )}
-            {error && <p className="auth-error" role="alert">{error}</p>}
+            {user && error && <p className="auth-error" role="alert">{error}</p>}
           </div>
         )}
       </main>

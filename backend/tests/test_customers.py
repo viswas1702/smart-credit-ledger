@@ -1,0 +1,50 @@
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, insert
+from sqlalchemy.pool import StaticPool
+
+from backend import customers as customer_api
+from backend.auth import signed_in_phone
+from backend.main import app
+from database.auth_tables import users
+from database.book_tables import books
+from database.customer_tables import customers
+
+
+def test_customers_are_scoped_to_an_owned_book(monkeypatch):
+    engine = create_engine(
+        "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+    )
+    customers.metadata.create_all(engine)
+    monkeypatch.setattr(customer_api, "engine", engine)
+    owner = "+919876543210"
+    other_owner = "+919876543211"
+    monkeypatch.setitem(app.dependency_overrides, signed_in_phone, lambda: owner)
+
+    with engine.begin() as connection:
+        connection.execute(insert(users), [{"phone": owner}, {"phone": other_owner}])
+        connection.execute(insert(books), [
+            {"id": 1, "owner_phone": owner, "business_name": "First shop"},
+            {"id": 2, "owner_phone": owner, "business_name": "Second shop"},
+            {"id": 3, "owner_phone": other_owner, "business_name": "Other owner's shop"},
+        ])
+
+    details = {"name": "Ravi", "phone": "+91 98765 43212"}
+    with TestClient(app) as client:
+        created = client.post("/api/books/1/customers", json=details)
+        assert created.status_code == 201
+        customer = created.json()
+        assert customer["phone"] == "+919876543212"
+        assert client.get("/api/books/1/customers").json() == [customer]
+        assert client.get("/api/books/2/customers").json() == []
+        assert client.get("/api/books/3/customers").status_code == 404
+        assert client.post("/api/books/3/customers", json=details).status_code == 404
+
+        customer_id = customer["id"]
+        edited = {**details, "name": "Ravi Kumar"}
+        assert client.put(f"/api/books/2/customers/{customer_id}", json=edited).status_code == 404
+        response = client.put(f"/api/books/1/customers/{customer_id}", json=edited)
+        assert response.status_code == 200
+        assert response.json()["name"] == "Ravi Kumar"
+        assert client.get("/api/books/1/customers").json() == [response.json()]
+
+    engine.dispose()
