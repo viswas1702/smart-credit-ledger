@@ -1,0 +1,25 @@
+import React from "react";
+
+const paths = {
+  book: "M6 3h14v18H6a3 3 0 0 1 0-6h14M3 18V6a3 3 0 0 1 3-3M8 8h7M8 11h4",
+  phone: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2",
+  exit: "M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5",
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6",
+  grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  list: "M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12",
+  next: "M4 12h16m-6-6 6 6-6 6",
+  download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+  people: "M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M18 4q5 3 0 6m1 4q3 1 3 6",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2",
+  credit: "M5 19 19 5M7 5h12v12",
+  payment: "M19 5 5 19M5 7v12h12"
+};
+
+export default function Icon({ name }) {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={paths[name]} />
+    </svg>
+  );
+}

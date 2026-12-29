@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
 import Customers from "./Customers.jsx";
+import Icon from "./Icon.jsx";
 
 const geoapifyKey = (import.meta.env.VITE_GEOAPIFY_API_KEY || "").trim();
 
@@ -161,7 +162,7 @@ export default function Books({ token, onSessionExpired }) {
 
   return (
     <>
-      <div className="workspace-heading">
+      <div className="workspace-heading shelf-heading">
         <div>
           <h1>{showForm ? (books.length === 0 ? "Create your first book" : "New book") : "Your books"}</h1>
           {books?.length > 0 && !showForm && (
@@ -184,6 +185,7 @@ export default function Books({ token, onSessionExpired }) {
         <div className="book-shelf">
           <div className="shelf-toolbar">
             <div className="book-search">
+              <Icon name="search" />
               <label className="sr-only" htmlFor="book-search">Search books by name or address</label>
               <input id="book-search" type="search" placeholder="Search by name or address"
                 value={search} onChange={event => setSearch(event.target.value)} />
@@ -197,8 +199,8 @@ export default function Books({ token, onSessionExpired }) {
               </span>
             )}
             <div className="view-switch" role="group" aria-label="Book layout">
-              <button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>Grid</button>
-              <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
+              <button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}><Icon name="grid" /> Grid</button>
+              <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}><Icon name="list" /> List</button>
             </div>
           </div>
           {visibleBooks.length ? (
@@ -211,7 +213,7 @@ export default function Books({ token, onSessionExpired }) {
                       <strong>{book.business_name}</strong>
                       <span>{book.location || "No address added"}</span>
                     </span>
-                    <span className="book-open">Open book <span aria-hidden="true">↗</span></span>
+                    <span className="book-open">Open book <Icon name="next" /></span>
                   </button>
                 </li>
               ))}

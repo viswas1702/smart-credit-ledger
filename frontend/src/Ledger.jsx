@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
+import Icon from "./Icon.jsx";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const dateTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
@@ -118,10 +119,10 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
         <>
           <div className="ledger-actions">
             <button type="button" aria-pressed={type === "credit"} disabled={saving}
-              onClick={() => chooseType("credit")}>Give credit</button>
+              onClick={() => chooseType("credit")}><Icon name="credit" />Give credit</button>
             <button className="button-secondary" type="button" aria-pressed={type === "payment"}
               disabled={saving || ledger.balance_paise === 0}
-              onClick={() => chooseType("payment")}>Record payment</button>
+              onClick={() => chooseType("payment")}><Icon name="payment" />Record payment</button>
           </div>
           {type && (
             <form key={type} className="book-form ledger-form" onSubmit={saveTransaction}>
@@ -141,14 +142,15 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
             <div className="customer-list-heading">
               <h2 id="ledger-heading">Transaction history</h2>
               <button className="button-secondary" type="button" disabled={saving || downloading}
-                onClick={downloadReport}>{downloading ? "Preparing PDF…" : "Download PDF"}</button>
+                onClick={downloadReport}><Icon name="download" />{downloading ? "Preparing PDF…" : "Download PDF"}</button>
             </div>
             {downloadError && <p className="auth-error" role="alert">{downloadError}</p>}
             {ledger.transactions.length === 0 && <p>No transactions yet.</p>}
             {ledger.transactions.length > 0 && (
               <ul className="customer-list">
                 {ledger.transactions.map(entry => (
-                  <li key={entry.id}>
+                  <li key={entry.id} className={entry.type}>
+                    <span className="avatar"><Icon name={entry.type} /></span>
                     <div className="book-summary">
                       <strong>{entry.type === "credit" ? "Credit" : "Payment"}</strong>
                       <span><time dateTime={entry.created_at}>{dateTime.format(new Date(entry.created_at))}</time></span>

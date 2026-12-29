@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
 import Ledger from "./Ledger.jsx";
+import Icon from "./Icon.jsx";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const activityDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
@@ -118,15 +119,15 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
       {!addingCustomer && customers && (
         <dl className="book-metrics" aria-label="Book summary">
           <div className="book-metric book-metric-due">
-            <dt>Total due</dt>
+            <dt><Icon name="book" />Total due</dt>
             <dd>{rupees.format(totalDue / 100)}</dd>
           </div>
           <div className="book-metric">
-            <dt>Customers</dt>
+            <dt><Icon name="people" />Customers</dt>
             <dd>{customers.length}</dd>
           </div>
           <div className="book-metric">
-            <dt>Customers with dues</dt>
+            <dt><Icon name="clock" />Customers with dues</dt>
             <dd>{customersWithDues}</dd>
           </div>
         </dl>
@@ -176,6 +177,7 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
                 <div className="customer-search-field">
                   <label htmlFor="customer-search">Search</label>
                   <div className="book-search">
+                    <Icon name="search" />
                     <input id="customer-search" type="search" placeholder="Name or phone number"
                       value={search} onChange={event => setSearch(event.target.value)} />
                     {search && <button className="search-clear" type="button" onClick={() => setSearch("")}>Clear</button>}
@@ -213,20 +215,24 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
                 <ul className="customer-list">
                   {matchingCustomers.map(customer => (
                     <li key={customer.id}>
-                      <button className="book-summary customer-open" type="button"
+                      <button className="customer-open" type="button"
                         onClick={() => setOpenCustomer(customer)}>
-                        <strong>{customer.name}</strong>
-                        <span>{customer.phone}</span>
-                        {customer.last_transaction_at && (
-                          <span>Last entry: <time dateTime={customer.last_transaction_at}>
+                        <span className="avatar" aria-hidden="true">{Array.from(customer.name)[0]}</span>
+                        <span className="book-summary">
+                          <strong>{customer.name}</strong>
+                          <span>{customer.phone}</span>
+                        </span>
+                        <span className="last-entry">
+                          {customer.last_transaction_at ? <time dateTime={customer.last_transaction_at}>
                             {activityDate.format(new Date(customer.last_transaction_at))}
-                          </time></span>
-                        )}
+                          </time> : "No entries"}
+                        </span>
+                        <span className={customer.balance_paise ? "customer-due" : "customer-due settled"}>
+                          <strong>{rupees.format(customer.balance_paise / 100)}</strong>
+                          <span>{customer.balance_paise ? "Due" : "Settled"}</span>
+                        </span>
+                        <Icon name="next" />
                       </button>
-                      <div className="customer-due">
-                        <span>Due</span>
-                        <strong>{rupees.format(customer.balance_paise / 100)}</strong>
-                      </div>
                     </li>
                   ))}
                 </ul>
