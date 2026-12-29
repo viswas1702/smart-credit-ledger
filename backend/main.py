@@ -19,6 +19,11 @@ if frontend_url:
     )
 
 
+@app.get("/")
+def root():
+    return {"message": "smart-credit-ledger API is running"}
+
+
 @app.get("/api/health")
 def health():
     try:
