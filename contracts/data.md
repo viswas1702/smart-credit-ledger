@@ -1,0 +1,27 @@
+# Database and ledger rules
+
+SQLAlchemy definitions live in [database/](../database/). PostgreSQL is the runtime database. The tests for books, customers, and the ledger use isolated SQLite databases.
+
+| Table | Columns | Relationship or rule |
+| --- | --- | --- |
+| `auth_users` | `phone`, `created_at` | The verified phone is the primary key. |
+| `auth_sessions` | `token_hash`, `phone`, `expires_at` | Each session belongs to an auth user. Only the SHA-256 hash of the bearer token is stored. |
+| `books` | `id`, `owner_phone`, `business_name`, `location` | An owner can have multiple books. `location` is optional address text. |
+| `customers` | `id`, `book_id`, `name`, `phone` | Each customer belongs to one book. Customer phones are stored as text. |
+| `transactions` | `id`, `customer_id`, `type`, `amount`, `created_at` | Each entry belongs to one customer. `type` is `credit` or `payment`, and `amount` is positive whole paise. |
+
+The access path is **signed-in user → owned book → customer → transactions**. The ledger checks both book ownership and customer membership before reading or creating an entry. Transaction records inherit their book through the customer. There is no separate book ID on an entry.
+
+## Balance rules
+
+- Customer balances are derived from transaction rows. Total credit minus total payments gives the amount due. A customer with no entries has zero due.
+- The customer list groups transactions by customer within the selected book. It includes a zero balance for customers without entries.
+- The ledger walks entries in ascending ID order to calculate running balances, then returns them newest first.
+- The PostgreSQL write transaction locks the customer row before checking the amount owed and writing the entry. A repayment greater than the current amount owed is rejected.
+- Each successful ledger POST creates one entry. The current API does not deduplicate retried requests. There is no reversal, edit, or delete route for transactions.
+
+## Location and OTP
+
+The browser can send a one-time location reading to Geoapify, or BigDataCloud if a Geoapify key is absent, to resolve a readable address. Only the address text is saved to a book. Twilio sends and checks OTP codes. PostgreSQL holds users and sessions without storing OTP codes.
+
+See [local setup](../docs/local-development.md) for creating tables and handling an older transaction column name.
