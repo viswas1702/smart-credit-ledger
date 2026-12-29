@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
+const apiUrl = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+
 function App() {
   const [status, setStatus] = useState("Checking connection…");
   const [attempt, setAttempt] = useState(0);
@@ -10,7 +12,7 @@ function App() {
     const controller = new AbortController();
     async function checkConnection() {
       try {
-        const response = await fetch("/api/health", { signal: controller.signal, cache: "no-store" });
+        const response = await fetch(`${apiUrl}/api/health`, { signal: controller.signal, cache: "no-store" });
         const healthy = response.ok && (await response.json()).status === "ok";
         setStatus(healthy ? "Connected" : "Unavailable");
       } catch {
