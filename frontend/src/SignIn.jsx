@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Books from "./Books.jsx";
+import Icon from "./Icon.jsx";
+import shop from "./shop.svg";
 import { apiRequest } from "./api.js";
 
 const sessionKey = "ledger.session";
@@ -9,14 +11,14 @@ function PageHeader({ user, busy, onSignOut }) {
     <header className="site-header">
       <div className="site-header-inner">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
+          <span className="brand-mark"><Icon name="book" /></span>
           <span className="brand-name">Smart Credit Ledger</span>
         </div>
         {user && (
           <div className="account-bar">
             <span>{user.phone}</span>
             <button className="button-secondary" type="button" disabled={busy} onClick={onSignOut}>
-              Sign out
+              <Icon name="exit" /> Sign out
             </button>
           </div>
         )}
@@ -150,8 +152,14 @@ export default function SignIn() {
   }
 
   return (
-    <>
+    <div className={user ? "signed-in" : "welcome"}>
       <PageHeader user={user} busy={busy} onSignOut={signOut} />
+      {!user && (
+        <aside className="shop-scene">
+          <p>Your shop’s credit,<br /><em>in one place.</em></p>
+          <img src={shop} alt="" />
+        </aside>
+      )}
       <main className="site-main">
         {restoring ? (
           <p className="auth-card" role="status">Checking your session…</p>
@@ -161,6 +169,7 @@ export default function SignIn() {
               <Books token={token} onSessionExpired={sessionExpired} />
             ) : (
               <form onSubmit={submit} aria-busy={busy}>
+                <span className="eyebrow">{codeSent ? "02 / Verification" : "01 / Mobile number"}</span>
                 <h1>{codeSent ? "Verify your number" : "Sign in"}</h1>
                 {codeSent ? (
                   <>
@@ -174,12 +183,16 @@ export default function SignIn() {
                   <>
                     <p className="form-intro">We’ll text you a one-time code.</p>
                     <label htmlFor="phone">Mobile number</label>
-                    <input key="phone" id="phone" type="tel" autoComplete="tel" maxLength={24}
-                      required value={phone} onChange={event => setPhone(event.target.value)} />
+                    <div className="phone-field">
+                      <Icon name="phone" />
+                      <input key="phone" id="phone" type="tel" autoComplete="tel" maxLength={24}
+                        required value={phone} onChange={event => setPhone(event.target.value)} />
+                    </div>
                   </>
                 )}
                 <button className="auth-submit" type="submit" disabled={busy}>
-                  {codeSent ? "Verify code" : "Send code"} <span aria-hidden="true">→</span>
+                  {busy ? (codeSent ? "Verifying…" : "Sending…") : (codeSent ? "Verify code" : "Send code")}
+                  <Icon name="next" />
                 </button>
                 {codeSent && (
                   <div className="auth-actions">
@@ -196,6 +209,6 @@ export default function SignIn() {
           </div>
         )}
       </main>
-    </>
+    </div>
   );
 }
