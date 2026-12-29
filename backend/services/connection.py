@@ -9,6 +9,6 @@ engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
 
 
 if __name__ == "__main__":
-    from database.customer_tables import customers
+    from database.transaction_tables import transactions
 
-    customers.metadata.create_all(engine)
+    transactions.metadata.create_all(engine)

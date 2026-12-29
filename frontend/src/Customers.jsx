@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
+import Ledger from "./Ledger.jsx";
+
+const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 
 export default function Customers({ book, token, onBack, onSessionExpired }) {
   const [customers, setCustomers] = useState(null);
   const [search, setSearch] = useState("");
-  const [form, setForm] = useState(null);
+  const [openCustomer, setOpenCustomer] = useState(null);
+  const [addingCustomer, setAddingCustomer] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -22,9 +26,9 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
     return () => controller.abort();
   }, [path, token, onSessionExpired, attempt]);
 
-  function openForm(customer = {}) {
+  function openForm() {
     setError("");
-    setForm(customer);
+    setAddingCustomer(true);
   }
 
   async function saveCustomer(event) {
@@ -42,14 +46,14 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
     setError("");
     setSaving(true);
     try {
-      const saved = await apiRequest(form.id ? `${path}/${form.id}` : path, {
-        method: form.id ? "PUT" : "POST",
+      const saved = await apiRequest(path, {
+        method: "POST",
         token,
         body: { name, phone }
       });
-      setCustomers(current => [...current.filter(customer => customer.id !== saved.id), saved]);
+      setCustomers(current => [...current, { ...saved, balance_paise: 0 }]);
       setSearch("");
-      setForm(null);
+      setAddingCustomer(false);
     } catch (error) {
       if (error.status === 401) onSessionExpired();
       else setError(error.message);
@@ -65,6 +69,18 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
     || (/^[+0-9\s()-]+$/.test(term) && phoneTerm && customer.phone.includes(phoneTerm))
   ).sort((first, second) => first.name.localeCompare(second.name));
 
+  if (openCustomer) {
+    return <Ledger key={openCustomer.id} book={book} customer={openCustomer} token={token}
+      onBack={balance => {
+        if (balance != null) {
+          setCustomers(current => current.map(customer => customer.id === openCustomer.id
+            ? { ...customer, balance_paise: balance }
+            : customer));
+        }
+        setOpenCustomer(null);
+      }} onSessionExpired={onSessionExpired} />;
+  }
+
   return (
     <>
       <button className="button-secondary customer-back" type="button" disabled={saving} onClick={onBack}>
@@ -75,22 +91,22 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
           <h1>{book.business_name}</h1>
           {book.location && <p className="book-count">{book.location}</p>}
         </div>
-        {customers && !form && <button type="button" onClick={() => openForm()}>+ Add customer</button>}
+        {customers && !addingCustomer && <button type="button" onClick={openForm}>+ Add customer</button>}
       </div>
 
-      {form ? (
+      {addingCustomer ? (
         <form className="book-form" onSubmit={saveCustomer}>
-          <h2>{form.id ? "Edit customer" : "Add customer"}</h2>
+          <h2>Add customer</h2>
           <label htmlFor="customer-name">Customer name</label>
-          <input id="customer-name" name="name" defaultValue={form.name} maxLength={120} required disabled={saving} />
+          <input id="customer-name" name="name" maxLength={120} required disabled={saving} />
           <label htmlFor="customer-phone">Phone number</label>
-          <input id="customer-phone" name="phone" type="tel" defaultValue={form.phone}
+          <input id="customer-phone" name="phone" type="tel"
             maxLength={32} required disabled={saving} />
           {error && <p className="auth-error" role="alert">{error}</p>}
           <div className="book-form-actions">
             <button type="submit" disabled={saving}>{saving ? "Saving…" : "Save customer"}</button>
             <button className="button-secondary" type="button" disabled={saving} onClick={() => {
-              setForm(null);
+              setAddingCustomer(false);
               setError("");
             }}>Cancel</button>
           </div>
@@ -130,12 +146,15 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
                 <ul className="customer-list">
                   {matchingCustomers.map(customer => (
                     <li key={customer.id}>
-                      <div className="book-summary">
+                      <button className="book-summary customer-open" type="button"
+                        onClick={() => setOpenCustomer(customer)}>
                         <strong>{customer.name}</strong>
                         <span>{customer.phone}</span>
+                      </button>
+                      <div className="customer-due">
+                        <span>Due</span>
+                        <strong>{rupees.format(customer.balance_paise / 100)}</strong>
                       </div>
-                      <button className="button-secondary" type="button"
-                        aria-label={`Edit ${customer.name}`} onClick={() => openForm(customer)}>Edit</button>
                     </li>
                   ))}
                 </ul>

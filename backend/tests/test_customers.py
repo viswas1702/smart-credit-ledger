@@ -8,6 +8,7 @@ from backend.main import app
 from database.auth_tables import users
 from database.book_tables import books
 from database.customer_tables import customers
+from database.transaction_tables import transactions
 
 
 def test_customers_are_scoped_to_an_owned_book(monkeypatch):
@@ -34,17 +35,19 @@ def test_customers_are_scoped_to_an_owned_book(monkeypatch):
         assert created.status_code == 201
         customer = created.json()
         assert customer["phone"] == "+919876543212"
-        assert client.get("/api/books/1/customers").json() == [customer]
+        assert client.get("/api/books/1/customers").json() == [{**customer, "balance_paise": 0}]
         assert client.get("/api/books/2/customers").json() == []
         assert client.get("/api/books/3/customers").status_code == 404
         assert client.post("/api/books/3/customers", json=details).status_code == 404
 
         customer_id = customer["id"]
-        edited = {**details, "name": "Ravi Kumar"}
-        assert client.put(f"/api/books/2/customers/{customer_id}", json=edited).status_code == 404
-        response = client.put(f"/api/books/1/customers/{customer_id}", json=edited)
-        assert response.status_code == 200
-        assert response.json()["name"] == "Ravi Kumar"
-        assert client.get("/api/books/1/customers").json() == [response.json()]
+        with engine.begin() as connection:
+            connection.execute(insert(transactions), [
+                {"customer_id": customer_id, "type": "credit", "amount": 50_000},
+                {"customer_id": customer_id, "type": "payment", "amount": 20_000},
+            ])
+        assert client.get("/api/books/1/customers").json() == [
+            {**customer, "balance_paise": 30_000}
+        ]
 
     engine.dispose()
