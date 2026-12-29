@@ -5,9 +5,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from .database import engine
+from .auth import router as auth_router
+from .services.connection import engine
 
 app = FastAPI(title="smart-credit-ledger")
+app.include_router(auth_router)
 
 frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
 if frontend_url:
@@ -15,7 +17,7 @@ if frontend_url:
         CORSMiddleware,
         allow_origins=[frontend_url],
         allow_methods=["*"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "Authorization"],
     )
 
 
