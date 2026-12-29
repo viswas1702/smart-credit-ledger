@@ -3,10 +3,13 @@ import { apiRequest } from "./api.js";
 import Ledger from "./Ledger.jsx";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+const activityDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
 export default function Customers({ book, token, onBack, onSessionExpired }) {
   const [customers, setCustomers] = useState(null);
   const [search, setSearch] = useState("");
+  const [balanceFilter, setBalanceFilter] = useState("all");
+  const [sort, setSort] = useState("name");
   const [openCustomer, setOpenCustomer] = useState(null);
   const [addingCustomer, setAddingCustomer] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -51,8 +54,9 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
         token,
         body: { name, phone }
       });
-      setCustomers(current => [...current, { ...saved, balance_paise: 0 }]);
+      setCustomers(current => [...current, { ...saved, balance_paise: 0, last_transaction_at: null }]);
       setSearch("");
+      setBalanceFilter("all");
       setAddingCustomer(false);
     } catch (error) {
       if (error.status === 401) onSessionExpired();
@@ -64,10 +68,26 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
 
   const term = search.trim().toLowerCase();
   const phoneTerm = term.replace(/[^0-9]/g, "");
-  const matchingCustomers = customers?.filter(customer =>
-    customer.name.toLowerCase().includes(term)
-    || (/^[+0-9\s()-]+$/.test(term) && phoneTerm && customer.phone.includes(phoneTerm))
-  ).sort((first, second) => first.name.localeCompare(second.name));
+  const searchesPhone = phoneTerm && /^[+0-9\s()-]+$/.test(term);
+  const totalDue = customers?.reduce((sum, customer) => sum + customer.balance_paise, 0) ?? 0;
+  const customersWithDues = customers?.filter(customer => customer.balance_paise > 0).length ?? 0;
+  const matchingCustomers = customers?.filter(customer => {
+    if (balanceFilter === "due" && customer.balance_paise <= 0) return false;
+    if (balanceFilter === "zero" && customer.balance_paise !== 0) return false;
+    return customer.name.toLowerCase().includes(term)
+      || (searchesPhone && customer.phone.includes(phoneTerm));
+  }).sort((first, second) => {
+    const byName = first.name.localeCompare(second.name);
+    if (sort === "highest") return second.balance_paise - first.balance_paise || byName;
+    if (sort === "lowest") return first.balance_paise - second.balance_paise || byName;
+    if (sort === "recent" || sort === "oldest") {
+      if (!first.last_transaction_at) return second.last_transaction_at ? 1 : byName;
+      if (!second.last_transaction_at) return -1;
+      const byTime = Date.parse(first.last_transaction_at) - Date.parse(second.last_transaction_at);
+      return (sort === "recent" ? -byTime : byTime) || byName;
+    }
+    return byName;
+  });
 
   if (openCustomer) {
     return <Ledger key={openCustomer.id} book={book} customer={openCustomer} token={token}
@@ -76,6 +96,7 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
           setCustomers(current => current.map(customer => customer.id === openCustomer.id
             ? { ...customer, balance_paise: balance }
             : customer));
+          setAttempt(value => value + 1);
         }
         setOpenCustomer(null);
       }} onSessionExpired={onSessionExpired} />;
@@ -93,6 +114,23 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
         </div>
         {customers && !addingCustomer && <button type="button" onClick={openForm}>+ Add customer</button>}
       </div>
+
+      {!addingCustomer && customers && (
+        <dl className="book-metrics" aria-label="Book summary">
+          <div className="book-metric book-metric-due">
+            <dt>Total due</dt>
+            <dd>{rupees.format(totalDue / 100)}</dd>
+          </div>
+          <div className="book-metric">
+            <dt>Customers</dt>
+            <dd>{customers.length}</dd>
+          </div>
+          <div className="book-metric">
+            <dt>Customers with dues</dt>
+            <dd>{customersWithDues}</dd>
+          </div>
+        </dl>
+      )}
 
       {addingCustomer ? (
         <form className="book-form" onSubmit={saveCustomer}>
@@ -134,15 +172,44 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
           {customers?.length === 0 && <p>No customers in this book yet.</p>}
           {customers?.length > 0 && (
             <>
-              <div className="shelf-toolbar">
-                <div className="book-search">
-                  <label className="sr-only" htmlFor="customer-search">Search customers by name or phone</label>
-                  <input id="customer-search" type="search" placeholder="Search by name or phone"
-                    value={search} onChange={event => setSearch(event.target.value)} />
-                  {search && <button className="search-clear" type="button" onClick={() => setSearch("")}>Clear</button>}
+              <div className="customer-toolbar">
+                <div className="customer-search-field">
+                  <label htmlFor="customer-search">Search</label>
+                  <div className="book-search">
+                    <input id="customer-search" type="search" placeholder="Name or phone number"
+                      value={search} onChange={event => setSearch(event.target.value)} />
+                    {search && <button className="search-clear" type="button" onClick={() => setSearch("")}>Clear</button>}
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="balance-filter">Balance</label>
+                  <select id="balance-filter" value={balanceFilter}
+                    onChange={event => setBalanceFilter(event.target.value)}>
+                    <option value="all">All customers</option>
+                    <option value="due">Has dues</option>
+                    <option value="zero">Zero balance</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="customer-sort">Sort by</label>
+                  <select id="customer-sort" value={sort} onChange={event => setSort(event.target.value)}>
+                    <option value="recent">Most Recent</option>
+                    <option value="highest">Highest Amount</option>
+                    <option value="lowest">Least Amount</option>
+                    <option value="name">By Name</option>
+                    <option value="oldest">Oldest</option>
+                  </select>
                 </div>
               </div>
-              {matchingCustomers.length === 0 ? <p role="status">No customers match your search.</p> : (
+              {matchingCustomers.length === 0 ? (
+                <div className="search-empty">
+                  <p role="status">No customers match your search and balance filter.</p>
+                  <button className="button-secondary" type="button" onClick={() => {
+                    setSearch("");
+                    setBalanceFilter("all");
+                  }}>Clear filters</button>
+                </div>
+              ) : (
                 <ul className="customer-list">
                   {matchingCustomers.map(customer => (
                     <li key={customer.id}>
@@ -150,6 +217,11 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
                         onClick={() => setOpenCustomer(customer)}>
                         <strong>{customer.name}</strong>
                         <span>{customer.phone}</span>
+                        {customer.last_transaction_at && (
+                          <span>Last entry: <time dateTime={customer.last_transaction_at}>
+                            {activityDate.format(new Date(customer.last_transaction_at))}
+                          </time></span>
+                        )}
                       </button>
                       <div className="customer-due">
                         <span>Due</span>

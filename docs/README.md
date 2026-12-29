@@ -21,4 +21,8 @@ Smart Credit Ledger is a web app for managing customer credit across one or more
 | Sign-in | Twilio Verify for SMS, with bearer sessions stored in PostgreSQL |
 | Address lookup | Browser geolocation with Geoapify, or BigDataCloud for locality lookup when Geoapify is unconfigured |
 
-The current app supports book creation and switching, customer creation and search, due amounts, and customer ledgers. Location is optional. Customer edit, archive, and delete, staff access, reports, payment reminders, and transaction reversals are outside the current implementation.
+The current app supports book creation and switching, optional business addresses, and customer ledgers. The customer list shows due amounts and supports search, balance filters, and sorting by name, amount, or transaction date.
+
+Use **Download PDF** in a customer ledger to save the complete statement with totals and running balances.
+
+Customer editing, archiving, and deletion, staff access, book-wide reports, payment reminders, and transaction reversals are outside the current implementation.

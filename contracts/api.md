@@ -18,6 +18,7 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 | POST | `/api/books/{book_id}/customers` | Bearer | `201` with the created customer |
 | GET | `/api/books/{book_id}/customers/{customer_id}/ledger` | Bearer | `200` with the ledger and current balance |
 | POST | `/api/books/{book_id}/customers/{customer_id}/ledger` | Bearer | `201` with the updated ledger and balance |
+| GET | `/api/books/{book_id}/customers/{customer_id}/ledger/report.pdf` | Bearer | `200` with a downloadable PDF statement |
 
 ## Sign-in
 
@@ -31,7 +32,7 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 
 **Create a customer.** Send `{"name":"Ravi","phone":"+91 90000 00001"}`. The trimmed name must be 1–120 characters. The backend removes spaces, parentheses, and hyphens from the phone, then accepts 7–15 digits with an optional leading `+`. The input phone has a 32-character limit. Creation returns `{id, name, phone}`.
 
-**List customers.** Each result includes `{id, name, phone, balance_paise}`. Results are ordered by name and ID and belong to the specified book. The UI filters this list by name or phone. Customer editing, archiving, and deletion have no endpoints.
+**List customers.** Each result includes `{id, name, phone, balance_paise, last_transaction_at}`. The last transaction timestamp is `null` when the customer has no ledger entries. The API returns customers in name and ID order within the specified book. The UI can search by name or phone, filter by balance, and sort by name, amount due, or latest ledger activity. Customer editing, archiving, and deletion have no endpoints.
 
 ## Ledger
 
@@ -50,6 +51,8 @@ Both ledger routes return the same shape. This example shows the ledger after th
 ```
 
 Entries are returned newest first by ID. Each entry's `balance_paise` is the balance immediately after that entry. An empty ledger returns `{"balance_paise":0,"transactions":[]}`. A payment greater than the balance is rejected.
+
+The PDF report covers the full ledger in entry order, with times shown in IST. It includes the business and customer details, total credit, total payments, amount due, and the running balance after each entry. It requires the same ownership and customer membership checks as the JSON ledger. The response uses `Content-Type: application/pdf`, an attachment filename, and `Cache-Control: no-store`.
 
 ## Errors
 

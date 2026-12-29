@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, insert
 from sqlalchemy.pool import StaticPool
@@ -35,19 +37,25 @@ def test_customers_are_scoped_to_an_owned_book(monkeypatch):
         assert created.status_code == 201
         customer = created.json()
         assert customer["phone"] == "+919876543212"
-        assert client.get("/api/books/1/customers").json() == [{**customer, "balance_paise": 0}]
+        assert client.get("/api/books/1/customers").json() == [
+            {**customer, "balance_paise": 0, "last_transaction_at": None}
+        ]
         assert client.get("/api/books/2/customers").json() == []
         assert client.get("/api/books/3/customers").status_code == 404
         assert client.post("/api/books/3/customers", json=details).status_code == 404
 
         customer_id = customer["id"]
+        latest_entry = datetime(2026, 1, 10, 11, tzinfo=timezone.utc)
+        earlier_entry = datetime(2026, 1, 10, 10, tzinfo=timezone.utc)
         with engine.begin() as connection:
             connection.execute(insert(transactions), [
-                {"customer_id": customer_id, "type": "credit", "amount": 50_000},
-                {"customer_id": customer_id, "type": "payment", "amount": 20_000},
+                {"customer_id": customer_id, "type": "credit", "amount": 50_000, "created_at": latest_entry},
+                {"customer_id": customer_id, "type": "payment", "amount": 20_000, "created_at": earlier_entry},
             ])
-        assert client.get("/api/books/1/customers").json() == [
-            {**customer, "balance_paise": 30_000}
-        ]
+        listed = client.get("/api/books/1/customers").json()
+        assert len(listed) == 1
+        entry_time = datetime.fromisoformat(listed[0].pop("last_transaction_at"))
+        assert entry_time.replace(tzinfo=timezone.utc) == latest_entry
+        assert listed[0] == {**customer, "balance_paise": 30_000}
 
     engine.dispose()
