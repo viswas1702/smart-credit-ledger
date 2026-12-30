@@ -6,7 +6,7 @@ import Icon from "./Icon.jsx";
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const activityDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
-export default function Customers({ book, token, onBack, onSessionExpired }) {
+export default function Customers({ book, token, onBack, onSessionExpired, ledgerRevision }) {
   const [customers, setCustomers] = useState(null);
   const [search, setSearch] = useState("");
   const [balanceFilter, setBalanceFilter] = useState("all");
@@ -28,7 +28,7 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
         else setError("Couldn’t load customers. Try again.");
       });
     return () => controller.abort();
-  }, [path, token, onSessionExpired, attempt]);
+  }, [path, token, onSessionExpired, attempt, ledgerRevision]);
 
   function openForm() {
     setError("");
@@ -91,7 +91,7 @@ export default function Customers({ book, token, onBack, onSessionExpired }) {
   });
 
   if (openCustomer) {
-    return <Ledger key={openCustomer.id} book={book} customer={openCustomer} token={token}
+    return <Ledger key={openCustomer.id} book={book} customer={openCustomer} token={token} ledgerRevision={ledgerRevision}
       onBack={balance => {
         if (balance != null) {
           setCustomers(current => current.map(customer => customer.id === openCustomer.id

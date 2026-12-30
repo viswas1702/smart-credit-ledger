@@ -35,6 +35,7 @@ function authRequest(path, options) {
 export default function SignIn() {
   const [token, setToken] = useState(() => sessionStorage.getItem(sessionKey));
   const [user, setUser] = useState(null);
+  const [ledgerRevision, setLedgerRevision] = useState(0);
   const [restoring, setRestoring] = useState(Boolean(token));
   const [phone, setPhone] = useState(
     import.meta.env.DEV ? import.meta.env.VITE_LOCAL_TEST_PHONE || "+91" : "+91"
@@ -167,7 +168,7 @@ export default function SignIn() {
         ) : (
           <div className={user ? "workspace" : "auth-card"}>
             {user ? (
-              <Books token={token} onSessionExpired={sessionExpired} />
+              <Books token={token} onSessionExpired={sessionExpired} ledgerRevision={ledgerRevision} />
             ) : (
               <form onSubmit={submit} aria-busy={busy}>
                 <span className="eyebrow">{codeSent ? "02 / Verification" : "01 / Mobile number"}</span>
@@ -210,7 +211,8 @@ export default function SignIn() {
           </div>
         )}
       </main>
-      {user && <Chat key={token} token={token} onSessionExpired={sessionExpired} />}
+      {user && <Chat key={token} token={token} onSessionExpired={sessionExpired}
+        onSaved={() => setLedgerRevision(revision => revision + 1)} />}
     </div>
   );
 }

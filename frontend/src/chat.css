@@ -80,6 +80,17 @@
 
 .ledger-chat-error { color: #982917; }
 
+.ledger-chat-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ledger-chat-confirm button {
+  min-height: 40px;
+  padding: 0 12px;
+}
+
 .ledger-chat-form {
   display: flex;
   align-items: center;
@@ -90,3 +101,9 @@
 
 .ledger-chat-form input { min-width: 0; }
 .ledger-chat-form button { flex: none; width: 46px; padding: 0; }
+
+.ledger-chat-form .ledger-chat-mic[aria-pressed="true"] {
+  color: #fff;
+  background: #a03e16;
+  border-color: #a03e16;
+}

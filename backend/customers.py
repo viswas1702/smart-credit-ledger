@@ -3,12 +3,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, StringConstraints, field_validator
-from sqlalchemy import Connection, case, func, insert, select
+from sqlalchemy import Connection, func, insert, select
 from sqlalchemy.engine import RowMapping
 
 from database.book_tables import books
 from database.customer_tables import customers
-from database.transaction_tables import transactions
+from database.transaction_tables import transaction_delta, transactions
 
 from .auth import signed_in_phone
 from .services.connection import engine
@@ -45,10 +45,7 @@ def list_customers(book_id: int, response: Response, phone: str = Depends(signed
         require_owned_book(connection, book_id, phone)
         balances = select(
             transactions.c.customer_id,
-            func.sum(case(
-                (transactions.c.type == "credit", transactions.c.amount),
-                else_=-transactions.c.amount,
-            )).label("balance_paise"),
+            func.sum(transaction_delta).label("balance_paise"),
             func.max(transactions.c.created_at).label("last_transaction_at"),
         ).join(customers, customers.c.id == transactions.c.customer_id).where(
             customers.c.book_id == book_id
@@ -67,13 +64,17 @@ def list_customers(book_id: int, response: Response, phone: str = Depends(signed
     return [dict(row, balance_paise=int(row["balance_paise"])) for row in rows]
 
 
+def insert_customer(connection: Connection, book_id: int, data: CustomerDetails):
+    query = insert(customers).values(book_id=book_id, **data.model_dump()).returning(*customer_fields)
+    return dict(connection.execute(query).mappings().one())
+
+
 @router.post("", status_code=201)
 def create_customer(
     book_id: int, data: CustomerDetails, response: Response, phone: str = Depends(signed_in_phone)
 ):
     with engine.begin() as connection:
         require_owned_book(connection, book_id, phone)
-        query = insert(customers).values(book_id=book_id, **data.model_dump()).returning(*customer_fields)
-        row = connection.execute(query).mappings().one()
+        customer = insert_customer(connection, book_id, data)
     response.headers["Cache-Control"] = "no-store"
-    return dict(row)
+    return customer

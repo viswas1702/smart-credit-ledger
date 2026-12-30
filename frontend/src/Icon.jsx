@@ -1,6 +1,10 @@
 import React from "react";
 
 const paths = {
+  mic: "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6",
+  stop: "M7 7h10v10H7z",
+  speaker: "M4 9h4l5-4v14l-5-4H4zm12 0a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10",
+  "speaker-off": "M4 9h4l5-4v14l-5-4H4zm12 1 4 4m0-4-4 4",
   book: "M6 3h14v18H6a3 3 0 0 1 0-6h14M3 18V6a3 3 0 0 1 3-3M8 8h7M8 11h4",
   phone: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2",
   exit: "M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5",

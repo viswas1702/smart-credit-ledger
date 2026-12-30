@@ -5,7 +5,7 @@ import Icon from "./Icon.jsx";
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const dateTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
-export default function Ledger({ book, customer, token, onBack, onSessionExpired }) {
+export default function Ledger({ book, customer, token, onBack, onSessionExpired, ledgerRevision }) {
   const [ledger, setLedger] = useState(null);
   const [type, setType] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -26,7 +26,7 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
         else setError(error.message);
       });
     return () => controller.abort();
-  }, [path, token, onSessionExpired, attempt]);
+  }, [path, token, onSessionExpired, attempt, ledgerRevision]);
 
   function chooseType(nextType) {
     setError("");
