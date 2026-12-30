@@ -49,7 +49,7 @@ async function lookupLocation({ latitude, longitude }) {
   return { name, needsReview: true };
 }
 
-export default function Books({ token, onSessionExpired }) {
+export default function Books({ token, onSessionExpired, ledgerRevision }) {
   const [books, setBooks] = useState(null);
   const [search, setSearch] = useState("");
   const [view, setView] = useState("grid");
@@ -73,7 +73,7 @@ export default function Books({ token, onSessionExpired }) {
         else setError("Couldn’t load your books. Try again.");
       });
     return () => controller.abort();
-  }, [token, onSessionExpired, attempt]);
+  }, [token, onSessionExpired, attempt, ledgerRevision]);
 
   function useCurrentLocation() {
     setLocationError("");
@@ -148,7 +148,7 @@ export default function Books({ token, onSessionExpired }) {
 
   if (openBook) {
     return (
-      <Customers key={openBook.id} book={openBook} token={token}
+      <Customers key={openBook.id} book={openBook} token={token} ledgerRevision={ledgerRevision}
         onBack={() => setOpenBook(null)} onSessionExpired={onSessionExpired} />
     );
   }

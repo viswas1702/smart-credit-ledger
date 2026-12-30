@@ -27,14 +27,18 @@ def list_books(response: Response, phone: str = Depends(signed_in_phone)):
     return [dict(book) for book in results]
 
 
-@router.post("", status_code=201)
-def create_book(data: NewBook, response: Response, phone: str = Depends(signed_in_phone)):
+def insert_book(connection, data: NewBook, phone: str):
     query = insert(books).values(
         owner_phone=phone,
         business_name=data.business_name,
         location=data.location or None,
     ).returning(*book_fields)
+    return dict(connection.execute(query).mappings().one())
+
+
+@router.post("", status_code=201)
+def create_book(data: NewBook, response: Response, phone: str = Depends(signed_in_phone)):
     with engine.begin() as connection:
-        book = connection.execute(query).mappings().one()
+        book = insert_book(connection, data, phone)
     response.headers["Cache-Control"] = "no-store"
-    return dict(book)
+    return book

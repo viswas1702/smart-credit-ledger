@@ -18,7 +18,9 @@ Create `.env` from [the backend example](../.env.example) if you don't already h
 
 The Twilio settings are required for real SMS sign-in. With a trial account, use a trial-verified recipient. Keep the database URL and Auth Token private.
 
-After adding the Gemini API key, restart the backend and open **Ask AI** at the bottom of the signed-in dashboard. Chat sends the recent conversation to Gemini. Keep the key in the backend environment and avoid entering private customer details in chat.
+After adding the Gemini API key, restart the backend and open **Ask AI** at the bottom of the signed-in dashboard. Chat sends the recent conversation and relevant ledger tool results to Gemini. Keep the key in the backend environment. Ask about books, customers, balances, and transactions, or prepare a credit, payment, customer, or book. Ask AI can prepare several changes from one message. Review the ordered list and choose **Confirm and save** to save them together. If a change fails, the entire set is rolled back.
+
+For voice chat, tap the microphone and allow access. Speak, then pause or tap the button again to send. The app sends audio and a limited list of your book names to Gemini Transcribe for speech recognition. It adds the transcript to the current conversation and can ask you to confirm a likely book or customer name. The chat panel's speaker button mutes spoken replies. Use localhost or HTTPS for browser microphone access. Review and confirm ledger changes as you would for a typed request.
 
 ## Start the backend
 

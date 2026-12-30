@@ -2,12 +2,13 @@ const apiUrl = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
 
 export async function apiRequest(path, { body, token, method = "GET", signal, asPdf = false } = {}) {
   const headers = {};
-  if (body) headers["Content-Type"] = "application/json";
+  const binary = body instanceof Blob;
+  if (body) headers["Content-Type"] = binary ? body.type : "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(`${apiUrl}/api/${path}`, {
     method,
     headers,
-    body: body ? JSON.stringify(body) : undefined,
+    body: binary ? body : body ? JSON.stringify(body) : undefined,
     signal,
     cache: "no-store"
   });

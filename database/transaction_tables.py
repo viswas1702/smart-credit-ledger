@@ -1,4 +1,4 @@
-from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, ForeignKey, Integer, String, Table, func
+from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, ForeignKey, Integer, String, Table, case, func
 
 from .customer_tables import customers, metadata
 
@@ -13,3 +13,6 @@ transactions = Table(
     CheckConstraint("type IN ('credit', 'payment')", name="transactions_valid_type"),
     CheckConstraint("amount > 0", name="transactions_positive_amount"),
 )
+
+
+transaction_delta = case((transactions.c.type == "credit", transactions.c.amount), else_=-transactions.c.amount)

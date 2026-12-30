@@ -2,10 +2,10 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import Connection, insert, select
+from sqlalchemy import Connection, func, insert, select
 
 from database.customer_tables import customers
-from database.transaction_tables import transactions
+from database.transaction_tables import transaction_delta, transactions
 
 from .auth import signed_in_phone
 from .customers import require_owned_book
@@ -54,6 +54,24 @@ def get_ledger(book_id: int, customer_id: int, response: Response, phone: str = 
     return ledger
 
 
+def ledger_balance(connection: Connection, customer_id: int) -> int:
+    return int(connection.scalar(select(func.coalesce(func.sum(transaction_delta), 0)).where(
+        transactions.c.customer_id == customer_id
+    )))
+
+
+def balance_after(balance: int, entry: NewTransaction) -> int:
+    if entry.type == "credit":
+        return balance + entry.amount
+    if entry.amount > balance:
+        raise HTTPException(409, "The payment exceeds the amount owed.")
+    return balance - entry.amount
+
+
+def insert_transaction(connection: Connection, customer_id: int, entry: NewTransaction):
+    connection.execute(insert(transactions).values(customer_id=customer_id, type=entry.type, amount=entry.amount))
+
+
 @router.post("", status_code=201)
 def record_transaction(
     book_id: int, customer_id: int, data: NewTransaction, response: Response,
@@ -63,10 +81,8 @@ def record_transaction(
         require_owned_book(connection, book_id, phone)
         # Serialize writes to this customer so concurrent repayments see the latest balance.
         require_customer(connection, book_id, customer_id, lock=True)
-        ledger = read_ledger(connection, customer_id)
-        if data.type == "payment" and data.amount > ledger["balance_paise"]:
-            raise HTTPException(409, "The payment exceeds the amount owed.")
-        connection.execute(insert(transactions).values(customer_id=customer_id, **data.model_dump()))
+        balance_after(ledger_balance(connection, customer_id), data)
+        insert_transaction(connection, customer_id, data)
         ledger = read_ledger(connection, customer_id)
     response.headers["Cache-Control"] = "no-store"
     return ledger
