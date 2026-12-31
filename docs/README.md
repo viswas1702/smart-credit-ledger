@@ -25,4 +25,6 @@ The current app supports book creation and switching, optional business addresse
 
 Use **Download PDF** in a customer ledger to save the complete statement with totals and running balances.
 
-Customer editing, archiving, and deletion, staff access, book-wide reports, payment reminders, and transaction reversals are outside the current implementation.
+Owners can manage staff per book through the Staff tab, with Full access or individual customer, credit, payment and report permissions. Staff sign in using the existing OTP flow. The same permissions apply to AI changes. WhatsApp and SMS reminder links open the user's messaging app with a prepared message.
+
+Customer editing, archiving, deletion, book-wide reports, automatic reminder delivery, transaction reversals, and a Settings tab are outside the current implementation.

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import Books from "./Books.jsx";
+import WorkspaceRoutes from "./WorkspaceRoutes.jsx";
+import { Link, useNavigate } from "react-router-dom";
 import Chat from "./Chat.jsx";
 import Icon from "./Icon.jsx";
 import shop from "./shop.svg";
@@ -11,10 +12,10 @@ function PageHeader({ user, busy, onSignOut }) {
   return (
     <header className="site-header">
       <div className="site-header-inner">
-        <div className="brand">
+        <Link className="brand" to="/books" aria-label="Smart Credit Ledger home">
           <span className="brand-mark"><Icon name="book" /></span>
           <span className="brand-name">Smart Credit Ledger</span>
-        </div>
+        </Link>
         {user && (
           <div className="account-bar">
             <span>{user.phone}</span>
@@ -33,6 +34,7 @@ function authRequest(path, options) {
 }
 
 export default function SignIn() {
+  const navigate = useNavigate();
   const [token, setToken] = useState(() => sessionStorage.getItem(sessionKey));
   const [user, setUser] = useState(null);
   const [ledgerRevision, setLedgerRevision] = useState(0);
@@ -143,6 +145,7 @@ export default function SignIn() {
     setError("");
     try {
       await authRequest("logout", { method: "POST", token });
+      navigate("/", { replace: true });
       sessionStorage.removeItem(sessionKey);
       setToken(null);
       setUser(null);
@@ -168,7 +171,7 @@ export default function SignIn() {
         ) : (
           <div className={user ? "workspace" : "auth-card"}>
             {user ? (
-              <Books token={token} onSessionExpired={sessionExpired} ledgerRevision={ledgerRevision} />
+              <WorkspaceRoutes token={token} onSessionExpired={sessionExpired} ledgerRevision={ledgerRevision} />
             ) : (
               <form onSubmit={submit} aria-busy={busy}>
                 <span className="eyebrow">{codeSent ? "02 / Verification" : "01 / Mobile number"}</span>

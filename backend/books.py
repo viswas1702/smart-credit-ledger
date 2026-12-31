@@ -9,6 +9,7 @@ from database.book_tables import books
 
 from .auth import signed_in_phone
 from .services.connection import engine
+from .services.book_access import require_book_access, visible_books
 
 router = APIRouter(prefix="/api/books", tags=["books"])
 book_fields = (books.c.id, books.c.business_name, books.c.location, books.c.business_type)
@@ -33,11 +34,14 @@ class NewBook(BaseModel):
 
 @router.get("")
 def list_books(response: Response, phone: str = Depends(signed_in_phone)):
-    query = select(*book_fields).where(books.c.owner_phone == phone).order_by(books.c.id)
+    query = select(*book_fields).where(visible_books(phone)).order_by(books.c.id)
     with engine.connect() as connection:
         results = connection.execute(query).mappings().all()
+        result = [dict(book, **{field: access[field] for field in ("is_owner", "permissions")})
+                  for book in results
+                  for access in [require_book_access(connection, book["id"], phone)]]
     response.headers["Cache-Control"] = "no-store"
-    return [dict(book) for book in results]
+    return result
 
 
 def insert_book(connection, data: NewBook, phone: str):
@@ -47,7 +51,9 @@ def insert_book(connection, data: NewBook, phone: str):
         location=data.location or None,
         business_type=data.business_type.value if data.business_type else None,
     ).returning(*book_fields)
-    return dict(connection.execute(query).mappings().one())
+    book = dict(connection.execute(query).mappings().one())
+    access = require_book_access(connection, book["id"], phone)
+    return dict(book, is_owner=True, permissions=access["permissions"])
 
 
 @router.post("", status_code=201)

@@ -28,6 +28,25 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 
 ## Books and customers
 
+Book list and creation responses include `is_owner` and a `permissions` object with `add_customers`, `credit`, `payment`, and `download_report` booleans. Owners receive all permissions. Assigned staff can always view customers and ledgers, and can perform additional actions only when granted. Unassigned users get HTTP 404. Assigned staff attempting a forbidden action receive HTTP 403. Permission checks run on each request, including AI preview and confirm operations.
+
+## Staff management
+
+Only the book owner may call these endpoints.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/api/books/{book_id}/staff` | List assignments, each with `name`, `phone`, `permissions`. |
+| POST | `/api/books/{book_id}/staff` | Create an assignment, returning HTTP 201. |
+| PUT | `/api/books/{book_id}/staff/{staff_phone}` | Replace name and permissions. The phone cannot be changed. |
+| DELETE | `/api/books/{book_id}/staff/{staff_phone}` | Remove access, returning HTTP 204. |
+
+POST and PUT accept `{"name":"Assistant","phone":"+919000000000","permissions":{"add_customers":true,"credit":false,"payment":true,"download_report":false}}`. Permissions default to false, must be booleans, and do not accept unknown keys. Phone input accepts an international number or a ten-digit Indian mobile number. Use the normalized phone returned by the API in PUT/DELETE paths. Duplicate staff return HTTP 409. Adding the owner as staff returns HTTP 422. Removing an absent assignment is a successful no-op. Staff may be added before registering and sign in with the normal OTP flow.
+
+## Ledger and customer details
+
+Manual ledger transaction creation requires an `Idempotency-Key` header (1–64 ASCII letters, digits, underscores or hyphens). Generate a unique key for each intended credit or payment. Resubmitting the same key, customer, type and amount returns HTTP 201 with the current ledger without adding another entry. Reusing a customer's key for a different type or amount returns HTTP 409. Missing or invalid keys return HTTP 422. The key is stored directly on the transaction, with a unique constraint per customer. Ownership is checked before looking up a key. Failed saves do not consume the key. Existing transactions and AI-created entries have a null key. AI confirmations do not have idempotency protection.
+
 Book creation accepts an optional `business_type` with one of these values: `Retailer`, `Wholesaler`, `Manufacturer`, `Distributor`, `Services`, `Agriculture`, `Food & Hospitality`, or `Others`. Omit it or send `null` to skip. Unsupported values return HTTP 422. Both create and list responses include `business_type`, which is `null` for books without a type.
 
 **Create a book.** Send `{"business_name":"Corner Store","location":"Srikakulam"}`. A trimmed name of 1–120 characters is required. The optional location is a string up to 240 characters and is returned as `null` if omitted or blank. Both list and create return `{id, business_name, location}`. The server determines ownership from the session.

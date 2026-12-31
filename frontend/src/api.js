@@ -1,7 +1,8 @@
 const apiUrl = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
 
-export async function apiRequest(path, { body, token, method = "GET", signal, asPdf = false } = {}) {
+export async function apiRequest(path, { body, token, method = "GET", signal, asPdf = false, idempotencyKey } = {}) {
   const headers = {};
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   const binary = body instanceof Blob;
   if (body) headers["Content-Type"] = binary ? body.type : "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;

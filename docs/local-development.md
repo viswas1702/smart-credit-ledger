@@ -4,6 +4,28 @@ Use Python 3.12 and Node.js 22 to match the GitHub Actions workflow. Commands be
 
 ## Backend configuration
 
+Before starting the staff-enabled backend, create its assignment table.
+
+```cmd
+python -m backend.migrate_staff
+```
+
+This creates `book_staff` using the configured database and can run again safely. Apply it before deploying the staff update too.
+
+Open a book you own, then choose **Staff** beside Add customer. The staff page at `/books/:bookId/staff` uses that book automatically, with no book selector. Add a staff name and mobile number. Ten-digit Indian mobile numbers are normalized to `+91`. Choose Full access or individual permissions. With no extra permissions, staff have view-only access. Staff sign in through the existing OTP flow using that number. A staff assignment can be created before their first sign-in, and no invitation SMS is sent. Twilio trial recipient restrictions still apply.
+
+Full access permits viewing customers and ledgers, adding customers, recording credits and payments, and downloading reports for that book. Staff management stays owner-only. Permissions also apply to AI previews and confirmed changes. Removing access blocks subsequent requests without requiring logout. An already-open screen can display data loaded earlier until it is refreshed.
+
+If AI attempts to prepare a forbidden action, chat returns a permission rejection without a confirmation button. If a batch contains both allowed and forbidden actions, the whole preview is discarded. Allowed actions still require the usual confirmation and permission checks at save time.
+
+Before starting the backend with idempotent credit and payment saves, add submission keys to the existing transactions table.
+
+```cmd
+python -m backend.migrate_idempotency
+```
+
+Run this against the deployment database before deploying the updated API. It preserves existing transactions and can run again safely. No extra table is created. If an earlier migration created `saved_requests`, this version leaves that unused table untouched. AI confirmations use their previous save flow.
+
 After updating dependencies, run the business type migration before starting the updated backend.
 
 ```cmd
@@ -60,6 +82,8 @@ npm run dev
 ```
 
 Open the URL printed by Vite. Leave `VITE_API_URL` unset locally so the development proxy forwards API requests to FastAPI on port 8000.
+
+Frontend URLs are `/books`, `/books/:bookId/customers`, and `/books/:bookId/customers/:customerId/ledger`. Opening records adds browser history entries, so Back and Forward move between screens. Reloading a direct URL restores the session and reloads records from the API. Signed-out users see sign-in before record data loads. A successful sign-in preserves the requested URL. The app's Back buttons navigate to the parent page even if there is no earlier browser entry. Unknown pages and missing records show a recovery link. Customer totals refresh when returning from a ledger.
 
 Set optional frontend values in `frontend/.env.local`, then restart Vite:
 

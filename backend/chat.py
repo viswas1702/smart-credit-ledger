@@ -100,6 +100,8 @@ async def generate_reply(client, endpoint, api_key, payload, phone):
                     output = {"status": "already_prepared", "total_steps": len(draft.plan.steps)}
                 else:
                     prepared = await run_in_threadpool(preview_changes, arguments, draft.plan if draft else None, phone)
+                    if isinstance(prepared, dict) and prepared.get("permission_denied"):
+                        return ChatReply(reply=prepared["error"] + " No changes have been prepared or saved.")
                     if isinstance(prepared, ChangePreview):
                         draft = prepared
                         seen_plans.add(key)
@@ -161,6 +163,13 @@ async def chat(data: ChatRequest, response: Response, phone: str = Depends(signe
             "Use plain headings and line breaks for lists. Do not use Markdown formatting or asterisks. "
             f"Today's date in India is {today}. Interpret relative dates in India time. "
             "Use tools for current ledger facts. Never invent names, IDs, balances or transactions. "
+            "Before preparing changes to an existing book, use list_books to check its permissions. "
+            "A staff member may only perform actions explicitly allowed for that book. "
+            "add_customers permits adding customers, credit permits giving credit, payment permits recording payments, "
+            "and download_report permits PDF downloads through the app. Reading an assigned book does not grant write access. "
+            "Reject requests for forbidden actions clearly and ask the user to contact the book owner for access. "
+            "Do not prepare a partial plan when any requested action is forbidden. "
+            "Never change the target book or customer, create replacement records, or offer another path to bypass a restriction. "
             "Use returned IDs only, including on follow-ups. Search again when you only know a name. If multiple "
             "customers or books match, ask which one, using book names or the last four phone digits. "
             "When a lookup returns suggestions instead of matches, ask the user if they meant a suggested name. "

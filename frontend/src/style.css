@@ -70,7 +70,7 @@ textarea { resize: vertical; }
 }
 .site-header-inner, .workspace { width: min(92%, 1540px); margin: auto; }
 .site-header-inner { min-height: 78px; }
-.brand { font-weight: 700; font-size: 1.18rem; letter-spacing: -.04em; }
+.brand { font-weight: 700; font-size: 1.18rem; letter-spacing: -.04em; color: inherit; text-decoration: none; }
 .brand-mark, .book-initial, .avatar {
   display: grid;
   place-items: center;
@@ -295,3 +295,24 @@ li:nth-child(3n) .customer-open .avatar { background: #faebc4; color: #86561d; }
 }
 .contact-call { margin-top: 10px; color: var(--accent); background: var(--paper); }
 .contact-actions a:hover, .contact-call:hover { background: #fff0df; }
+
+.staff-layout { display: grid; grid-template-columns: minmax(280px, 420px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.book-page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.staff-layout .book-form { margin: 0; }
+.staff-layout fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.staff-layout .book-note { margin: 12px 0; }
+.permission-option { display: flex; gap: 10px; align-items: center; margin: 14px 0 8px; cursor: pointer; }
+.permission-option input { width: 18px; height: 18px; min-height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
+.permission-options { border-top: 1px solid var(--line); margin-top: 14px; }
+.staff-member { padding: 18px 0; display: grid; gap: 12px; }
+.staff-member-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.staff-member-actions button { font-size: .85rem; min-height: 38px; padding: 0 12px; }
+.staff-notice { margin-bottom: 18px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff1da; }
+@media (max-width: 900px) {
+  .staff-layout { grid-template-columns: minmax(0, 1fr); }
+  .staff-layout .book-form { max-width: none; }
+}
+@media (max-width: 740px) {
+  .site-header-inner { flex-wrap: wrap; padding-block: 10px; }
+  .signed-in .account-bar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+}

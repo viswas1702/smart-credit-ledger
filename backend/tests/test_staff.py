@@ -1,0 +1,202 @@
+import json
+
+import httpx2
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, func, insert, select
+from sqlalchemy.pool import StaticPool
+
+from backend import books as book_api, chat, chat_changes, chat_tools, customers as customer_api, ledger, staff
+from backend.auth import signed_in_phone
+from backend.main import app
+from database.auth_tables import users
+from database.book_tables import books
+from database.customer_tables import customers
+from database.staff_tables import StaffAccess
+from database.transaction_tables import transactions
+
+OWNER, WORKER, OTHER = "+12025550100", "+919876543210", "+12025550101"
+FLAGS = ("add_customers", "credit", "payment", "download_report")
+
+
+@pytest.fixture
+def workplace(monkeypatch):
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    transactions.metadata.create_all(engine)
+    for module in (book_api, customer_api, ledger, staff, chat, chat_changes, chat_tools):
+        monkeypatch.setattr(module, "engine", engine)
+    actor = {"phone": OWNER}
+    monkeypatch.setitem(app.dependency_overrides, signed_in_phone, lambda: actor["phone"])
+    with engine.begin() as connection:
+        connection.execute(insert(users), [{"phone": OWNER}, {"phone": OTHER}])
+        connection.execute(insert(books), [
+            {"id": 1, "owner_phone": OWNER, "business_name": "Shared shop"},
+            {"id": 2, "owner_phone": OTHER, "business_name": "Private shop"},
+        ])
+        connection.execute(insert(customers).values(id=1, book_id=1, name="Ravi", phone="9876543211"))
+        connection.execute(insert(transactions).values(customer_id=1, type="credit", amount=10000))
+    with TestClient(app) as client:
+        yield client, actor, engine
+    engine.dispose()
+
+
+def grant(client, **permissions):
+    return client.post("/api/books/1/staff", json={
+        "name": "Assistant", "phone": "9876543210", "permissions": permissions,
+    })
+
+
+def test_owner_manages_access_and_revocation_hides_book(workplace):
+    client, actor, _ = workplace
+    created = grant(client)
+    assert created.status_code == 201
+    assert created.json()["phone"] == WORKER
+    assert not any(created.json()["permissions"].values())
+    assert grant(client).status_code == 409
+    assert client.post("/api/books/2/staff", json={"name": "Worker", "phone": WORKER}).status_code == 404
+    actor["phone"] = WORKER
+    visible = client.get("/api/books").json()
+    assert [book["id"] for book in visible] == [1]
+    assert visible[0]["is_owner"] is False
+    assert client.get("/api/books/1/customers").status_code == 200
+    assert client.get("/api/books/1/customers/1/ledger").status_code == 200
+    assert client.get("/api/books/1/staff").status_code == 403
+    assert grant(client, credit=True).status_code == 403
+    assert client.delete(f"/api/books/1/staff/{WORKER}").status_code == 403
+    assert client.get("/api/books/2/customers").status_code == 404
+    assert [book["id"] for book in chat_tools.run_tool("list_books", {}, WORKER)["items"]] == [1]
+    actor["phone"] = OWNER
+    assert client.delete(f"/api/books/1/staff/{WORKER}").status_code == 204
+    actor["phone"] = WORKER
+    assert client.get("/api/books").json() == []
+    assert client.get("/api/books/1/customers/1/ledger").status_code == 404
+    assert chat_tools.run_tool("list_books", {}, WORKER)["items"] == []
+
+
+@pytest.mark.parametrize("allowed", FLAGS)
+def test_controlled_permissions_enforced_per_operation(workplace, allowed):
+    client, actor, _ = workplace
+    assert grant(client, **{allowed: True}).status_code == 201
+    actor["phone"] = WORKER
+    responses = {
+        "add_customers": client.post("/api/books/1/customers", json={"name": "New customer", "phone": "9876543212"}),
+        "credit": client.post("/api/books/1/customers/1/ledger", headers={"Idempotency-Key": "credit"},
+                              json={"type": "credit", "amount": 100}),
+        "payment": client.post("/api/books/1/customers/1/ledger", headers={"Idempotency-Key": "payment"},
+                               json={"type": "payment", "amount": 100}),
+        "download_report": client.get("/api/books/1/customers/1/ledger/report.pdf"),
+    }
+    for permission, response in responses.items():
+        expected = (200 if allowed == "download_report" else 201) if permission == allowed else 403
+        assert response.status_code == expected
+
+
+def test_full_access_and_permission_changes_apply_on_next_request(workplace):
+    client, actor, _ = workplace
+    grant(client, **dict.fromkeys(FLAGS, True))
+    actor["phone"] = WORKER
+    assert client.get("/api/books/1/customers/1/ledger/report.pdf").status_code == 200
+    actor["phone"] = OWNER
+    response = client.put(f"/api/books/1/staff/{WORKER}", json={
+        "name": "Assistant", "phone": WORKER, "permissions": {"payment": True},
+    })
+    assert response.status_code == 200
+    actor["phone"] = WORKER
+    assert client.get("/api/books/1/customers/1/ledger/report.pdf").status_code == 403
+    assert client.post("/api/books/1/customers/1/ledger", headers={"Idempotency-Key": "payment"},
+                       json={"type": "payment", "amount": 100}).status_code == 201
+    # Staff cannot grant themselves broader access.
+    assert client.put(f"/api/books/1/staff/{WORKER}", json={
+        "name": "Assistant", "phone": WORKER, "permissions": dict.fromkeys(FLAGS, True),
+    }).status_code == 403
+
+
+def test_ai_cannot_bypass_staff_permissions_and_failed_batch_rolls_back(workplace):
+    client, actor, engine = workplace
+    grant(client, add_customers=True, payment=True)
+    actor["phone"] = WORKER
+    plan = {"steps": [
+        {"kind": "customer", "book_id": 1, "name": "New customer", "phone": "9876543213"},
+        {"kind": "transaction", "book_id": 1, "customer_id": "new:1", "type": "credit", "amount": 100},
+    ]}
+    assert client.post("/api/chat/confirm", json=plan).status_code == 403
+    with engine.connect() as connection:
+        assert connection.scalar(select(func.count()).select_from(customers)) == 1
+    assert client.post("/api/chat/confirm", json={"steps": [
+        {"kind": "transaction", "book_id": 1, "customer_id": 1, "type": "payment", "amount": 100},
+    ]}).status_code == 201
+    actor["phone"] = OWNER
+    client.delete(f"/api/books/1/staff/{WORKER}")
+    actor["phone"] = WORKER
+    assert client.post("/api/chat/confirm", json=plan).status_code == 404
+
+
+def test_permission_input_is_strict_and_owner_cannot_be_added(workplace):
+    client, _, _ = workplace
+    assert grant(client, credit="false").status_code == 422
+    assert client.post("/api/books/1/staff", json={"name": "Owner", "phone": OWNER}).status_code == 422
+    assert client.post("/api/books/1/staff", json={"name": "Worker", "phone": "123"}).status_code == 422
+
+
+@pytest.mark.parametrize("kind,allowed", [("credit", False), ("payment", True)])
+def test_chatbot_only_prepares_permitted_actions(workplace, monkeypatch, kind, allowed):
+    client, actor, engine = workplace
+    grant(client, payment=True)
+    actor["phone"] = WORKER
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    requests = []
+
+    def generate(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        assert "Reject requests for forbidden actions" in payload["systemInstruction"]["parts"][0]["text"]
+        if len(requests) == 1:
+            parts = [{"functionCall": {"name": "prepare_changes", "args": {"steps": [
+                {"kind": "transaction", "book_id": 1, "customer_id": 1, "type": kind, "amount": 100},
+            ]}}}]
+        else:
+            parts = [{"text": "Review the payment."}]
+        return httpx2.Response(200, json={"candidates": [{"content": {"role": "model", "parts": parts}}]})
+
+    original_client = httpx2.AsyncClient
+    monkeypatch.setattr(chat.httpx2, "AsyncClient", lambda **options: original_client(
+        transport=httpx2.MockTransport(generate), **options))
+    reply = client.post("/api/chat", json={"messages": [
+        {"role": "user", "text": f"Record this {kind} for Ravi."},
+    ]})
+    assert reply.status_code == 200
+    if allowed:
+        assert reply.json()["action"]["plan"]["steps"][0]["type"] == "payment"
+        assert len(requests) == 2
+    else:
+        assert "action" not in reply.json()
+        assert "do not have permission to give credit" in reply.json()["reply"]
+        assert len(requests) == 1
+    with engine.connect() as connection:
+        assert connection.scalar(select(func.count()).select_from(transactions)) == 1
+    access = chat_tools.run_tool("list_books", {}, WORKER)["items"][0]
+    assert access["permissions"]["payment"] is True
+    assert access["permissions"]["credit"] is False
+
+
+def test_chatbot_discards_allowed_preview_when_another_requested_action_is_forbidden(workplace, monkeypatch):
+    client, actor, engine = workplace
+    grant(client, payment=True)
+    actor["phone"] = WORKER
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    def generate(request):
+        parts = [{"functionCall": {"name": "prepare_changes", "args": {"steps": [
+            {"kind": "transaction", "book_id": 1, "customer_id": 1, "type": kind, "amount": 100},
+        ]}}} for kind in ("payment", "credit")]
+        return httpx2.Response(200, json={"candidates": [{"content": {"role": "model", "parts": parts}}]})
+    original_client = httpx2.AsyncClient
+    monkeypatch.setattr(chat.httpx2, "AsyncClient", lambda **options: original_client(
+        transport=httpx2.MockTransport(generate), **options))
+    reply = client.post("/api/chat", json={"messages": [
+        {"role": "user", "text": "Record a payment and give credit to Ravi."},
+    ]})
+    assert reply.status_code == 200
+    assert "action" not in reply.json()
+    assert "No changes have been prepared or saved" in reply.json()["reply"]
+    with engine.connect() as connection:
+        assert connection.scalar(select(func.count()).select_from(transactions)) == 1

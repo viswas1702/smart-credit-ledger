@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { apiRequest } from "./api.js";
 import Icon from "./Icon.jsx";
 import { customerContact } from "./customerContact.js";
@@ -14,6 +14,8 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
   const [attempt, setAttempt] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
+  const submission = useRef(null);
+  const submitting = useRef(false);
   const path = `books/${book.id}/customers/${customer.id}/ledger`;
   const reportName = `customer-${customer.id}-statement.pdf`;
   const contact = customerContact(customer.phone, customer.name, book.business_name, ledger?.balance_paise ?? 0);
@@ -31,13 +33,14 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
   }, [path, token, onSessionExpired, attempt, ledgerRevision]);
 
   function chooseType(nextType) {
+    submission.current = null;
     setError("");
     setType(nextType);
   }
 
   async function saveTransaction(event) {
     event.preventDefault();
-    if (saving) return;
+    if (submitting.current) return;
     const amount = new FormData(event.currentTarget).get("amount").trim();
     if (!/^[0-9]{1,8}(\.[0-9]{1,2})?$/.test(amount)) {
       setError("Enter a rupee amount with up to two decimal places.");
@@ -51,18 +54,26 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
     }
 
     setError("");
+    const payload = JSON.stringify({ type, amount: paise });
+    if (!submission.current || submission.current.payload !== payload) {
+      submission.current = { payload, key: crypto.randomUUID() };
+    }
+    submitting.current = true;
     setSaving(true);
     try {
       setLedger(await apiRequest(path, {
         method: "POST",
         token,
+        idempotencyKey: submission.current.key,
         body: { type, amount: paise }
       }));
       setType(null);
+      submission.current = null;
     } catch (error) {
       if (error.status === 401) onSessionExpired();
       else setError(error.message);
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   }
@@ -141,13 +152,13 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
             )}
           </div>
           <div className="ledger-actions">
-            <button type="button" aria-pressed={type === "credit"} disabled={saving}
-              onClick={() => chooseType("credit")}><Icon name="credit" />Give credit</button>
-            <button className="button-secondary" type="button" aria-pressed={type === "payment"}
+            {book.permissions?.credit && <button type="button" aria-pressed={type === "credit"} disabled={saving}
+              onClick={() => chooseType("credit")}><Icon name="credit" />Give credit</button>}
+            {book.permissions?.payment && <button className="button-secondary" type="button" aria-pressed={type === "payment"}
               disabled={saving || ledger.balance_paise === 0}
-              onClick={() => chooseType("payment")}><Icon name="payment" />Record payment</button>
+              onClick={() => chooseType("payment")}><Icon name="payment" />Record payment</button>}
           </div>
-          {type && (
+          {type && book.permissions?.[type] && (
             <form key={type} className="book-form ledger-form" onSubmit={saveTransaction}>
               <h2>{type === "credit" ? "Give credit" : "Record payment"}</h2>
               <label htmlFor="ledger-amount">Amount (₹)</label>
@@ -164,8 +175,8 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
           <section className="customer-list-panel" aria-labelledby="ledger-heading">
             <div className="customer-list-heading">
               <h2 id="ledger-heading">Transaction history</h2>
-              <button className="button-secondary" type="button" disabled={saving || downloading}
-                onClick={downloadReport}><Icon name="download" />{downloading ? "Preparing PDF…" : "Download PDF"}</button>
+              {book.permissions?.download_report && <button className="button-secondary" type="button" disabled={saving || downloading}
+                onClick={downloadReport}><Icon name="download" />{downloading ? "Preparing PDF…" : "Download PDF"}</button>}
             </div>
             {downloadError && <p className="auth-error" role="alert">{downloadError}</p>}
             {ledger.transactions.length === 0 && <p>No transactions yet.</p>}
