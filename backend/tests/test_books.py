@@ -37,11 +37,20 @@ def test_books_are_private_to_the_signed_in_owner(monkeypatch):
         created = client.post("/api/books", headers=headers, json={"business_name": "My shop"})
         assert created.status_code == 201
         assert created.json()["location"] is None
+        assert created.json()["business_type"] is None
 
         located = client.post("/api/books", headers=headers, json={
             "business_name": "Second shop",
             "location": "Pedapadu Road, Srikakulam",
+            "business_type": "Retailer",
         })
         assert located.status_code == 201
         assert located.json()["location"] == "Pedapadu Road, Srikakulam"
+        assert located.json()["business_type"] == "Retailer"
+        for business_type in books_api.BusinessType:
+            assert books_api.NewBook(business_name="Shop", business_type=business_type.value).business_type == business_type
+        invalid = client.post("/api/books", headers=headers, json={
+            "business_name": "Invalid type", "business_type": "Unknown",
+        })
+        assert invalid.status_code == 422
         assert client.get("/api/books", headers=headers).json() == [created.json(), located.json()]

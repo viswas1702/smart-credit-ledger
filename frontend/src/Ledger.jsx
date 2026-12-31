@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
 import Icon from "./Icon.jsx";
+import { customerContact } from "./customerContact.js";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const dateTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
@@ -15,6 +16,7 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
   const [downloadError, setDownloadError] = useState("");
   const path = `books/${book.id}/customers/${customer.id}/ledger`;
   const reportName = `customer-${customer.id}-statement.pdf`;
+  const contact = customerContact(customer.phone, customer.name, book.business_name, ledger?.balance_paise ?? 0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -96,6 +98,11 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
         <div>
           <h1>{customer.name}</h1>
           <p className="book-count">{customer.phone}</p>
+          {contact && (
+            <a className="contact-call" href={contact.call} aria-label={`Call ${customer.name}`}>
+              <Icon name="phone" /> Call customer
+            </a>
+          )}
         </div>
         {ledger && (
           <div className="ledger-balance">
@@ -117,6 +124,22 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
       )}
       {ledger && (
         <>
+          <div className="contact-actions">
+            {contact && ledger.balance_paise > 0 && !saving ? (
+              <>
+                <a className="button-secondary" href={contact.whatsapp} target="_blank" rel="noopener noreferrer">
+                  <Icon name="chat" /> WhatsApp reminder
+                </a>
+                <a className="button-secondary" href={contact.sms}>
+                  <Icon name="chat" /> SMS reminder
+                </a>
+              </>
+            ) : (
+              <p className="book-note">{!contact
+                ? "Reminders need a number with a country code, or a ten-digit Indian mobile number."
+                : ledger.balance_paise <= 0 ? "No payment reminder needed. This customer has no dues." : "Saving entry…"}</p>
+            )}
+          </div>
           <div className="ledger-actions">
             <button type="button" aria-pressed={type === "credit"} disabled={saving}
               onClick={() => chooseType("credit")}><Icon name="credit" />Give credit</button>

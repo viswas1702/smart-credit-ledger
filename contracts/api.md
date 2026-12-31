@@ -28,6 +28,8 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 
 ## Books and customers
 
+Book creation accepts an optional `business_type` with one of these values: `Retailer`, `Wholesaler`, `Manufacturer`, `Distributor`, `Services`, `Agriculture`, `Food & Hospitality`, or `Others`. Omit it or send `null` to skip. Unsupported values return HTTP 422. Both create and list responses include `business_type`, which is `null` for books without a type.
+
 **Create a book.** Send `{"business_name":"Corner Store","location":"Srikakulam"}`. A trimmed name of 1–120 characters is required. The optional location is a string up to 240 characters and is returned as `null` if omitted or blank. Both list and create return `{id, business_name, location}`. The server determines ownership from the session.
 
 **Create a customer.** Send `{"name":"Ravi","phone":"+91 90000 00001"}`. The trimmed name must be 1–120 characters. The backend removes spaces, parentheses, and hyphens from the phone, then accepts 7–15 digits with an optional leading `+`. The input phone has a 32-character limit. Creation returns `{id, name, phone}`.
