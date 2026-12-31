@@ -10,6 +10,7 @@ from .books import router as books_router
 from .chat import router as chat_router
 from .customers import router as customers_router
 from .ledger import router as ledger_router
+from .staff import router as staff_router
 from .services.connection import engine
 
 app = FastAPI(title="smart-credit-ledger")
@@ -18,6 +19,7 @@ app.include_router(books_router)
 app.include_router(chat_router)
 app.include_router(customers_router)
 app.include_router(ledger_router)
+app.include_router(staff_router)
 
 frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
 if frontend_url:
@@ -25,7 +27,7 @@ if frontend_url:
         CORSMiddleware,
         allow_origins=[frontend_url],
         allow_methods=["*"],
-        allow_headers=["Content-Type", "Authorization"],
+        allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
     )
 
 

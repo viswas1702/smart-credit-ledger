@@ -5,7 +5,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from sqlalchemy import Connection
 
 from .books import NewBook, insert_book
-from .customers import CustomerDetails, insert_customer, require_owned_book
+from .customers import CustomerDetails, insert_customer
+from .services.book_access import require_book_access
 from .ledger import NewTransaction, balance_after, insert_transaction, ledger_balance, require_customer
 from .services.connection import engine
 
@@ -123,14 +124,16 @@ def process_plan(connection: Connection, plan: ChangePlan, phone: str, *, save: 
             and isinstance(step.book_id, int)
         }
         for customer_id, book_id in sorted(targets):
-            require_owned_book(connection, book_id, phone)
+            require_book_access(connection, book_id, phone)
             require_customer(connection, book_id, customer_id, lock=True)
 
-    def get_book(reference):
+    def get_book(reference, permission=None):
+        if permission and isinstance(reference, int):
+            require_book_access(connection, reference, phone, permission=permission)
         if reference not in book_records:
             if isinstance(reference, str):
                 raise HTTPException(422, "A book reference must point to an earlier create-book step.")
-            book_records[reference] = dict(require_owned_book(connection, reference, phone), id=reference)
+            book_records[reference] = dict(require_book_access(connection, reference, phone), id=reference)
         return book_records[reference]
 
     def get_customer(reference, book_reference, book):
@@ -154,13 +157,13 @@ def process_plan(connection: Connection, plan: ChangePlan, phone: str, *, save: 
             if step.location:
                 description += f" Location: {step.location}."
         elif isinstance(step, AddCustomer):
-            book = get_book(step.book_id)
+            book = get_book(step.book_id, "add_customers")
             body = CustomerDetails(name=step.name, phone=step.phone)
             customer = insert_customer(connection, book["id"], body) if save else body.model_dump()
             customer_records[reference] = dict(customer, book_ref=step.book_id)
             description = f"Add {step.name} ({step.phone}) to ‘{book['business_name']}’."
         else:
-            book = get_book(step.book_id)
+            book = get_book(step.book_id, step.type)
             customer = get_customer(step.customer_id, step.book_id, book)
             if step.customer_id not in balances:
                 balances[step.customer_id] = ledger_balance(connection, customer["id"]) if isinstance(
@@ -194,4 +197,4 @@ def preview_changes(arguments, previous, phone):
             {"field": ".".join(map(str, item["loc"])), "reason": item["msg"]} for item in error.errors()
         ]}
     except HTTPException as error:
-        return {"error": error.detail}
+        return {"error": error.detail, "permission_denied": error.status_code == 403}

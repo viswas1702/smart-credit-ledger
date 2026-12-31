@@ -36,6 +36,14 @@ Use a **Static Site** connected to `main`.
 
 Vite reads frontend variables during the build. Deploy a new build after changing them.
 
+The frontend uses React Router with browser URLs. In the Render Static Site's **Redirects/Rewrites** settings, add the following rule before deploying the routing update.
+
+| Source | Destination | Action |
+| --- | --- | --- |
+| `/*` | `/index.html` | Rewrite |
+
+This serves the React app when a user opens or reloads a URL such as `/books/2/customers/1/ledger`. Without it, Render can return a 404 for direct links. Existing static assets still take precedence. See [Render's client routing guide](https://render.com/docs/deploy-create-react-app#using-client-side-routing).
+
 ## GitHub Actions and releases
 
 [Application CI](../.github/workflows/ci.yml) runs on PRs targeting `main`, pushes to `main`, and manual dispatch. The backend job uses Python 3.12 and runs pytest with the repository secret `DATABASE_URL`. The frontend job uses Node.js 22, runs `npm ci`, and builds the production bundle. CI doesn't create the application tables or deploy directly.

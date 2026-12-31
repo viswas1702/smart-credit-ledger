@@ -1,17 +1,16 @@
 import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import Connection, func, insert, select
-from sqlalchemy.engine import RowMapping
 
-from database.book_tables import books
 from database.customer_tables import customers
 from database.transaction_tables import transaction_delta, transactions
 
 from .auth import signed_in_phone
 from .services.connection import engine
+from .services.book_access import require_book_access
 
 router = APIRouter(prefix="/api/books/{book_id}/customers", tags=["customers"])
 customer_fields = (customers.c.id, customers.c.name, customers.c.phone)
@@ -30,19 +29,10 @@ class CustomerDetails(BaseModel):
         return normalized
 
 
-def require_owned_book(connection: Connection, book_id: int, owner_phone: str) -> RowMapping:
-    book = connection.execute(select(books.c.business_name, books.c.location).where(
-        books.c.id == book_id, books.c.owner_phone == owner_phone
-    )).mappings().one_or_none()
-    if book is None:
-        raise HTTPException(404, "Book not found.")
-    return book
-
-
 @router.get("")
 def list_customers(book_id: int, response: Response, phone: str = Depends(signed_in_phone)):
     with engine.connect() as connection:
-        require_owned_book(connection, book_id, phone)
+        require_book_access(connection, book_id, phone)
         balances = select(
             transactions.c.customer_id,
             func.sum(transaction_delta).label("balance_paise"),
@@ -74,7 +64,7 @@ def create_customer(
     book_id: int, data: CustomerDetails, response: Response, phone: str = Depends(signed_in_phone)
 ):
     with engine.begin() as connection:
-        require_owned_book(connection, book_id, phone)
+        require_book_access(connection, book_id, phone, permission="add_customers")
         customer = insert_customer(connection, book_id, data)
     response.headers["Cache-Control"] = "no-store"
     return customer

@@ -30,17 +30,21 @@ def test_ledger_scopes_entries_and_tracks_the_balance(monkeypatch):
     path = "/api/books/1/customers/1/ledger"
     with TestClient(app) as client:
         assert client.get(path).json() == {"balance_paise": 0, "transactions": []}
-        credit = client.post(path, json={"type": "credit", "amount": 50_000})
+        credit = client.post(path, headers={"Idempotency-Key": "credit-1"}, json={"type": "credit", "amount": 50_000})
         assert credit.status_code == 201
         assert credit.json()["balance_paise"] == 50_000
 
-        payment = client.post(path, json={"type": "payment", "amount": 20_000})
+        payment = client.post(path, headers={"Idempotency-Key": "payment-1"}, json={"type": "payment", "amount": 20_000})
         assert payment.status_code == 201
         history = client.get(path).json()
         assert history["balance_paise"] == 30_000
         assert [entry["balance_paise"] for entry in history["transactions"]] == [30_000, 50_000]
 
-        assert client.post(path, json={"type": "payment", "amount": 30_001}).status_code == 409
+        assert client.post(path, headers={"Idempotency-Key": "overpay"}, json={"type": "payment", "amount": 30_001}).status_code == 409
+        assert client.post(path, headers={"Idempotency-Key": "credit-1"}, json={"type": "credit", "amount": 50_000}).json() == history
+        assert client.post(path, headers={"Idempotency-Key": "payment-1"}, json={"type": "payment", "amount": 20_000}).json() == payment.json()
+        assert client.post(path, headers={"Idempotency-Key": "credit-1"}, json={"type": "credit", "amount": 100}).status_code == 409
+        assert client.post(path, json={"type": "credit", "amount": 100}).status_code == 422
         assert client.post(path, json={"type": "credit", "amount": 0}).status_code == 422
         assert client.get("/api/books/2/customers/1/ledger").status_code == 404
         assert client.get(path).json() == history
@@ -50,5 +54,16 @@ def test_ledger_scopes_entries_and_tracks_the_balance(monkeypatch):
         assert report.headers["content-type"] == "application/pdf"
         assert report.headers["cache-control"] == "no-store"
         assert report.content.startswith(b"%PDF-")
+        # A failed payment does not reserve its key.
+        retried = client.post(path, headers={"Idempotency-Key": "overpay"},
+                              json={"type": "payment", "amount": 30_000})
+        assert retried.status_code == 201
+        assert retried.json()["balance_paise"] == 0
+        # Replaying a fully paid payment must not run the overpayment check again.
+        assert client.post(path, headers={"Idempotency-Key": "overpay"},
+                           json={"type": "payment", "amount": 30_000}).json() == retried.json()
+        # A genuinely new submission of the same amount is allowed.
+        assert client.post(path, headers={"Idempotency-Key": "credit-2"},
+                           json={"type": "credit", "amount": 50_000}).json()["balance_paise"] == 50_000
 
     engine.dispose()

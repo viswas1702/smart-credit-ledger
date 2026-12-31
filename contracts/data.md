@@ -7,10 +7,11 @@ SQLAlchemy definitions live in [database/](../database/). PostgreSQL is the runt
 | `auth_users` | `phone`, `created_at` | The verified phone is the primary key. |
 | `auth_sessions` | `token_hash`, `phone`, `expires_at` | Each session belongs to an auth user. Only the SHA-256 hash of the bearer token is stored. |
 | `books` | `id`, `owner_phone`, `business_name`, `location`, `business_type` | An owner can have multiple books. Address and business type are optional. Business type is a nullable string up to 32 characters, validated by the API. |
+| `book_staff` | `book_id`, `phone`, `name`, `add_customers`, `credit`, `payment`, `download_report` | Composite primary key prevents duplicate assignments. Each assignment belongs to one book. Phone is matched to verified sign-in and need not reference an existing user. All additional permissions default to false. |
 | `customers` | `id`, `book_id`, `name`, `phone` | Each customer belongs to one book. Customer phones are stored as text. |
-| `transactions` | `id`, `customer_id`, `type`, `amount`, `created_at` | Each entry belongs to one customer. `type` is `credit` or `payment`, and `amount` is positive whole paise. |
+| `transactions` | `id`, `customer_id`, `type`, `amount`, `created_at`, `idempotency_key` | Each entry belongs to one customer. `type` is `credit` or `payment`, and `amount` is positive whole paise. Nullable submission keys are unique per customer and protect manual credit and payment saves. |
 
-The access path is **signed-in user → owned book → customer → transactions**. The ledger checks both book ownership and customer membership before reading or creating an entry. Transaction records inherit their book through the customer. There is no separate book ID on an entry.
+The access path is **signed-in user → owned or assigned book → customer → transactions**. The API checks ownership or staff assignment, the requested action's permission, and customer membership. Transaction records inherit their book through the customer. There is no separate book ID on an entry. Only owners may grant, edit or remove staff access.
 
 ## Balance rules
 

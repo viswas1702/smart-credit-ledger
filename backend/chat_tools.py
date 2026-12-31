@@ -12,8 +12,8 @@ from database.customer_tables import customers
 from database.transaction_tables import transaction_delta, transactions
 
 from .books import book_fields
-from .customers import require_owned_book
 from .services.connection import engine
+from .services.book_access import require_book_access, visible_books
 
 india_time = timezone(timedelta(hours=5, minutes=30))
 page_size = 20
@@ -68,7 +68,7 @@ def paged(connection, statement, offset):
 
 
 def voice_book_names(phone):
-    query = select(books.c.business_name).where(books.c.owner_phone == phone).distinct().order_by(
+    query = select(books.c.business_name).where(visible_books(phone)).distinct().order_by(
         books.c.business_name
     ).limit(80)
     with engine.connect() as connection:
@@ -93,7 +93,7 @@ def similar_names(query, candidates):
 
 
 def list_books(connection, data, phone):
-    statement = select(*book_fields).where(books.c.owner_phone == phone).order_by(books.c.business_name, books.c.id)
+    statement = select(*book_fields).where(visible_books(phone)).order_by(books.c.business_name, books.c.id)
     if not data.query:
         return paged(connection, statement, data.offset)
     result = paged(connection, statement.where(books.c.business_name.icontains(data.query, autoescape=True)), data.offset)
@@ -115,7 +115,7 @@ def customer_rows(phone, book_id):
         func.substr(customers.c.phone, func.length(customers.c.phone) - 3).label("phone_last_four"),
         books.c.id.label("book_id"),
         books.c.business_name,
-    ).join(books, books.c.id == customers.c.book_id).where(books.c.owner_phone == phone)
+    ).join(books, books.c.id == customers.c.book_id).where(visible_books(phone))
     if book_id is not None:
         statement = statement.where(books.c.id == book_id)
     return statement
@@ -126,7 +126,7 @@ def search_customers(connection, data, phone):
     if not data.query:
         if data.book_id is None:
             raise HTTPException(422, "Provide a customer name, phone number, or book ID.")
-        require_owned_book(connection, data.book_id, phone)
+        require_book_access(connection, data.book_id, phone)
         return paged(connection, statement, data.offset)
     normalized_phone = "".join(char for char in data.query if char.isascii() and char.isdigit())
     match = customers.c.name.icontains(data.query, autoescape=True)
@@ -149,7 +149,7 @@ def customer_balances(entries):
 
 
 def get_book_summary(connection, data, phone):
-    book = require_owned_book(connection, data.book_id, phone)
+    book = require_book_access(connection, data.book_id, phone)
     balances = customer_balances(customer_rows(phone, data.book_id)).subquery()
     summary = connection.execute(select(
         func.count().label("customer_count"),
@@ -188,10 +188,10 @@ def list_transactions(connection, data, phone):
         transactions.c.created_at, customers.c.name.label("customer_name"), books.c.business_name,
     ).join(customers, customers.c.id == transactions.c.customer_id).join(
         books, books.c.id == customers.c.book_id
-    ).where(books.c.owner_phone == phone)
+    ).where(visible_books(phone))
     context = {}
     if data.book_id is not None:
-        book = require_owned_book(connection, data.book_id, phone)
+        book = require_book_access(connection, data.book_id, phone)
         context = {"book_id": data.book_id, "business_name": book["business_name"]}
         statement = statement.where(books.c.id == data.book_id)
     if data.customer_id is not None:
@@ -226,7 +226,7 @@ def list_transactions(connection, data, phone):
 
 
 tools = {
-    "list_books": (BookSearch, list_books, "List owned books or search by name. Suggestions are unconfirmed."),
+    "list_books": (BookSearch, list_books, "List accessible books or search by name. Suggestions are unconfirmed."),
     "search_customers": (
         CustomerSearch, search_customers, "Find customers by name or phone across owned books, or list all customers in one book by supplying only its ID."
     ),
@@ -261,6 +261,11 @@ def run_tool(name, arguments, phone):
         ]}
     try:
         with engine.connect() as connection:
-            return execute(connection, data, phone)
+            result = execute(connection, data, phone)
+            if name == "list_books":
+                for book in result["items"]:
+                    access = require_book_access(connection, book["id"], phone)
+                    book.update(is_owner=access["is_owner"], permissions=access["permissions"])
+            return result
     except HTTPException as error:
         return {"error": error.detail}

@@ -1,15 +1,18 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, func, insert, select
+from sqlalchemy.orm import Session
 
 from database.customer_tables import customers
-from database.transaction_tables import transaction_delta, transactions
+from database.transaction_tables import Transaction, transaction_delta, transactions
 
 from .auth import signed_in_phone
-from .customers import require_owned_book
+from .services.book_access import require_book_access
 from .services.connection import engine
+RequestKey = Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=64,
+                                  pattern=r"^[A-Za-z0-9_-]+$")]
 from .services.ledger_report import build_ledger_pdf
 
 router = APIRouter(prefix="/api/books/{book_id}/customers/{customer_id}/ledger", tags=["ledger"])
@@ -47,7 +50,7 @@ def read_ledger(connection: Connection, customer_id: int):
 @router.get("")
 def get_ledger(book_id: int, customer_id: int, response: Response, phone: str = Depends(signed_in_phone)):
     with engine.connect() as connection:
-        require_owned_book(connection, book_id, phone)
+        require_book_access(connection, book_id, phone)
         require_customer(connection, book_id, customer_id)
         ledger = read_ledger(connection, customer_id)
     response.headers["Cache-Control"] = "no-store"
@@ -74,15 +77,26 @@ def insert_transaction(connection: Connection, customer_id: int, entry: NewTrans
 
 @router.post("", status_code=201)
 def record_transaction(
-    book_id: int, customer_id: int, data: NewTransaction, response: Response,
+    book_id: int, customer_id: int, data: NewTransaction, response: Response, idempotency_key: RequestKey,
     phone: str = Depends(signed_in_phone),
 ):
     with engine.begin() as connection:
-        require_owned_book(connection, book_id, phone)
+        require_book_access(connection, book_id, phone, permission=data.type)
         # Serialize writes to this customer so concurrent repayments see the latest balance.
         require_customer(connection, book_id, customer_id, lock=True)
-        balance_after(ledger_balance(connection, customer_id), data)
-        insert_transaction(connection, customer_id, data)
+        with Session(bind=connection) as session:
+            previous = session.scalar(select(Transaction).where(
+                Transaction.customer_id == customer_id,
+                Transaction.idempotency_key == idempotency_key,
+            ))
+            if previous:
+                if previous.type != data.type or previous.amount != data.amount:
+                    raise HTTPException(409, "This submission key was already used for different changes.")
+            else:
+                balance_after(ledger_balance(connection, customer_id), data)
+                session.add(Transaction(customer_id=customer_id, type=data.type,
+                                        amount=data.amount, idempotency_key=idempotency_key))
+                session.flush()
         ledger = read_ledger(connection, customer_id)
     response.headers["Cache-Control"] = "no-store"
     return ledger
@@ -93,7 +107,7 @@ def record_transaction(
 })
 def download_ledger_report(book_id: int, customer_id: int, phone: str = Depends(signed_in_phone)):
     with engine.connect() as connection:
-        book = require_owned_book(connection, book_id, phone)
+        book = require_book_access(connection, book_id, phone, permission="download_report")
         customer = require_customer(connection, book_id, customer_id)
         ledger = read_ledger(connection, customer_id)
 

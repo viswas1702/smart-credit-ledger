@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
 import Customers from "./Customers.jsx";
 import Icon from "./Icon.jsx";
+import { Link, useMatch, useNavigate, useParams } from "react-router-dom";
+import Staff from "./Staff.jsx";
 
 const geoapifyKey = (import.meta.env.VITE_GEOAPIFY_API_KEY || "").trim();
 
@@ -50,10 +52,12 @@ async function lookupLocation({ latitude, longitude }) {
 }
 
 export default function Books({ token, onSessionExpired, ledgerRevision }) {
+  const navigate = useNavigate();
+  const { bookId } = useParams();
+  const staffPage = useMatch("/books/:bookId/staff");
   const [books, setBooks] = useState(null);
   const [search, setSearch] = useState("");
   const [view, setView] = useState("grid");
-  const [openBook, setOpenBook] = useState(null);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -138,7 +142,7 @@ export default function Books({ token, onSessionExpired, ledgerRevision }) {
       });
       setBooks(current => [...current, book]);
       closeForm();
-      setOpenBook(book);
+      navigate(`/books/${book.id}/customers`);
     } catch (error) {
       if (error.status === 401) onSessionExpired();
       else setError(error.message);
@@ -147,10 +151,29 @@ export default function Books({ token, onSessionExpired, ledgerRevision }) {
     }
   }
 
+  const openBook = books?.find(book => String(book.id) === bookId);
+  if (bookId && !books) {
+    return <div>
+      <Link to="/books">Back to books</Link>
+      {error ? <p role="alert">{error}</p> : <p role="status">Loading book…</p>}
+      {error && <button type="button" onClick={() => { setError(""); setAttempt(value => value + 1); }}>Try again</button>}
+    </div>;
+  }
+  if (bookId && books && !openBook) {
+    return <div><h1>Book not found</h1><Link to="/books">Back to books</Link></div>;
+  }
   if (openBook) {
+    if (staffPage) {
+      if (!openBook.is_owner) {
+        return <div><p role="alert">Only the book owner can manage staff.</p>
+          <Link to={`/books/${openBook.id}/customers`}>Back to book</Link></div>;
+      }
+      return <Staff key={openBook.id} book={openBook} token={token} onSessionExpired={onSessionExpired}
+        onBack={() => navigate(`/books/${openBook.id}/customers`)} />;
+    }
     return (
       <Customers key={openBook.id} book={openBook} token={token} ledgerRevision={ledgerRevision}
-        onBack={() => setOpenBook(null)} onSessionExpired={onSessionExpired} />
+        onBack={() => navigate("/books")} onSessionExpired={onSessionExpired} />
     );
   }
 
@@ -208,10 +231,11 @@ export default function Books({ token, onSessionExpired, ledgerRevision }) {
             <ul className={view === "list" ? "book-list book-list-rows" : "book-list"}>
               {visibleBooks.map(book => (
                 <li key={book.id}>
-                  <button type="button" onClick={() => setOpenBook(book)}>
+                  <button type="button" onClick={() => navigate(`/books/${book.id}/customers`)}>
                     <span className="book-initial" aria-hidden="true">{Array.from(book.business_name)[0]}</span>
                     <span className="book-summary">
                       <strong>{book.business_name}</strong>
+                      <span>{book.is_owner ? "Owner" : "Staff access"}</span>
                       {book.business_type && <span>{book.business_type}</span>}
                       <span>{book.location || "No address added"}</span>
                     </span>
