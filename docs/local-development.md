@@ -4,6 +4,10 @@ Use Python 3.12 and Node.js 22 to match the GitHub Actions workflow. Commands be
 
 ## Backend configuration
 
+For Neon connections, the backend first uses the operating system's DNS resolver. If hostname resolution fails, it resolves the hostname through Google's DNS-over-HTTPS endpoint and supplies the resulting addresses to psycopg. This preserves the configured hostname, SSL options and credentials. No IP addresses are hardcoded or permanently cached, and only the database hostname is sent to the DNS endpoint. Other database hosts and explicitly configured host addresses are unaffected.
+
+This fallback addresses DNS failures on Wi-Fi networks. It still requires HTTPS access to Google DNS and PostgreSQL access to Neon. It does not resolve incorrect credentials, suspended databases, or blocked PostgreSQL ports.
+
 Before starting the staff-enabled backend, create its assignment table.
 
 ```cmd

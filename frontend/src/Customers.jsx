@@ -19,6 +19,8 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
   const path = `books/${book.id}/customers`;
 
   useEffect(() => {
@@ -36,6 +38,28 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
   function openForm() {
     setError("");
     setAddingCustomer(true);
+  }
+
+  async function downloadReport() {
+    if (downloading) return;
+    setDownloading(true);
+    setDownloadError("");
+    try {
+      const pdf = await apiRequest(`${path}/report.pdf`, { token, asPdf: true });
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `book-${book.id}-customers.pdf`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (error) {
+      if (error.status === 401) onSessionExpired();
+      else setDownloadError(error.message);
+    } finally {
+      setDownloading(false);
+    }
   }
 
   async function saveCustomer(event) {
@@ -128,11 +152,17 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
           {book.location && <p className="book-count">{book.location}</p>}
         </div>
         <div className="book-page-actions">
+          {book.permissions?.download_report && <button className="button-secondary" type="button"
+            disabled={saving || downloading || !customers} onClick={downloadReport}
+            title="Download all customers and balances in this book">
+            <Icon name="download" />{downloading ? "Preparing PDF…" : "Download PDF"}
+          </button>}
           {book.is_owner && <button className="button-secondary" type="button"
             onClick={() => navigate(`/books/${book.id}/staff`)}><Icon name="people" /> Staff</button>}
           {customers && !addingCustomer && book.permissions?.add_customers && <button type="button" onClick={openForm}>+ Add customer</button>}
         </div>
       </div>
+      {downloadError && <p className="auth-error" role="alert">{downloadError}</p>}
 
       {!addingCustomer && customers && (
         <dl className="book-metrics" aria-label="Book summary">

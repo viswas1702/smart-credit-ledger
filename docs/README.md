@@ -25,6 +25,8 @@ The current app supports book creation and switching, optional business addresse
 
 Use **Download PDF** in a customer ledger to save the complete statement with totals and running balances.
 
+Use **Download PDF** on the customer list page to export all customers in the current book, including their phone numbers, outstanding amounts and total due. This exports the entire book regardless of current search or filters. Staff need Download reports permission.
+
 Owners can manage staff per book through the Staff tab, with Full access or individual customer, credit, payment and report permissions. Staff sign in using the existing OTP flow. The same permissions apply to AI changes. WhatsApp and SMS reminder links open the user's messaging app with a prepared message.
 
-Customer editing, archiving, deletion, book-wide reports, automatic reminder delivery, transaction reversals, and a Settings tab are outside the current implementation.
+Customer editing, archiving, deletion, automatic reminder delivery, transaction reversals, and a Settings tab are outside the current implementation.

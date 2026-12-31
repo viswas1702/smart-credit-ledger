@@ -89,6 +89,8 @@ def test_controlled_permissions_enforced_per_operation(workplace, allowed):
     for permission, response in responses.items():
         expected = (200 if allowed == "download_report" else 201) if permission == allowed else 403
         assert response.status_code == expected
+    report = client.get("/api/books/1/customers/report.pdf")
+    assert report.status_code == (200 if allowed == "download_report" else 403)
 
 
 def test_full_access_and_permission_changes_apply_on_next_request(workplace):
