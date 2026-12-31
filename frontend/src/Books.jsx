@@ -132,6 +132,7 @@ export default function Books({ token, onSessionExpired, ledgerRevision }) {
         token,
         body: {
           business_name: businessName,
+          business_type: form.get("businessType") || null,
           location: location.trim() || null
         }
       });
@@ -211,6 +212,7 @@ export default function Books({ token, onSessionExpired, ledgerRevision }) {
                     <span className="book-initial" aria-hidden="true">{Array.from(book.business_name)[0]}</span>
                     <span className="book-summary">
                       <strong>{book.business_name}</strong>
+                      {book.business_type && <span>{book.business_type}</span>}
                       <span>{book.location || "No address added"}</span>
                     </span>
                     <span className="book-open">Open book <Icon name="next" /></span>
@@ -227,6 +229,18 @@ export default function Books({ token, onSessionExpired, ledgerRevision }) {
         <form className="book-form" onSubmit={createBook}>
           <label htmlFor="businessName">Business name</label>
           <input id="businessName" name="businessName" maxLength={120} required disabled={saving} />
+          <label htmlFor="businessType">Business type <span className="optional">(optional)</span></label>
+          <select id="businessType" name="businessType" disabled={saving} defaultValue="">
+            <option value="">Select business type</option>
+            <option value="Retailer">Retailer — I sell goods to customers</option>
+            <option value="Wholesaler">Wholesaler — I sell goods in bulk</option>
+            <option value="Manufacturer">Manufacturer — I make and sell goods</option>
+            <option value="Distributor">Distributor — I supply goods to retailers</option>
+            <option value="Services">Services — I provide services</option>
+            <option value="Agriculture">Agriculture — I grow or trade farm produce</option>
+            <option value="Food & Hospitality">Food &amp; Hospitality — I run a food or hospitality business</option>
+            <option value="Others">Others — My business type is not listed</option>
+          </select>
           <label htmlFor="location">Business address <span className="optional">(optional)</span></label>
           <textarea id="location" rows={3} maxLength={240} disabled={saving || locating}
             value={location} onChange={event => setLocation(event.target.value)} />

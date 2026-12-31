@@ -1,4 +1,5 @@
 from typing import Annotated
+from enum import Enum
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, StringConstraints
@@ -10,12 +11,24 @@ from .auth import signed_in_phone
 from .services.connection import engine
 
 router = APIRouter(prefix="/api/books", tags=["books"])
-book_fields = (books.c.id, books.c.business_name, books.c.location)
+book_fields = (books.c.id, books.c.business_name, books.c.location, books.c.business_type)
+
+
+class BusinessType(str, Enum):
+    retailer = "Retailer"
+    wholesaler = "Wholesaler"
+    manufacturer = "Manufacturer"
+    distributor = "Distributor"
+    services = "Services"
+    agriculture = "Agriculture"
+    food = "Food & Hospitality"
+    others = "Others"
 
 
 class NewBook(BaseModel):
     business_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=240)] | None = None
+    business_type: BusinessType | None = None
 
 
 @router.get("")
@@ -32,6 +45,7 @@ def insert_book(connection, data: NewBook, phone: str):
         owner_phone=phone,
         business_name=data.business_name,
         location=data.location or None,
+        business_type=data.business_type.value if data.business_type else None,
     ).returning(*book_fields)
     return dict(connection.execute(query).mappings().one())
 

@@ -6,7 +6,7 @@ SQLAlchemy definitions live in [database/](../database/). PostgreSQL is the runt
 | --- | --- | --- |
 | `auth_users` | `phone`, `created_at` | The verified phone is the primary key. |
 | `auth_sessions` | `token_hash`, `phone`, `expires_at` | Each session belongs to an auth user. Only the SHA-256 hash of the bearer token is stored. |
-| `books` | `id`, `owner_phone`, `business_name`, `location` | An owner can have multiple books. `location` is optional address text. |
+| `books` | `id`, `owner_phone`, `business_name`, `location`, `business_type` | An owner can have multiple books. Address and business type are optional. Business type is a nullable string up to 32 characters, validated by the API. |
 | `customers` | `id`, `book_id`, `name`, `phone` | Each customer belongs to one book. Customer phones are stored as text. |
 | `transactions` | `id`, `customer_id`, `type`, `amount`, `created_at` | Each entry belongs to one customer. `type` is `credit` or `payment`, and `amount` is positive whole paise. |
 

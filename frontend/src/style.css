@@ -285,3 +285,13 @@ li:nth-child(3n) .customer-open .avatar { background: #faebc4; color: #86561d; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none; }
 }
+
+.contact-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+.contact-actions a, .contact-call {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 8px; text-decoration: none; border-radius: 11px;
+  padding: 11px 16px; border: 1px solid var(--line);
+  font-size: .9rem; font-weight: 600;
+}
+.contact-call { margin-top: 10px; color: var(--accent); background: var(--paper); }
+.contact-actions a:hover, .contact-call:hover { background: #fff0df; }

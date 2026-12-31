@@ -9,4 +9,5 @@ books = Table(
     Column("owner_phone", ForeignKey(users.c.phone), nullable=False, index=True),
     Column("business_name", String(120), nullable=False),
     Column("location", String(240)),
+    Column("business_type", String(32)),
 )

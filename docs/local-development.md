@@ -4,6 +4,15 @@ Use Python 3.12 and Node.js 22 to match the GitHub Actions workflow. Commands be
 
 ## Backend configuration
 
+After updating dependencies, run the business type migration before starting the updated backend.
+
+```cmd
+python -m pip install -r backend\requirements.txt
+python -m backend.migrate_business_type
+```
+
+This repeatable migration adds the nullable business type column to existing books and preserves their data. It uses the database configured in your environment. Run it for the deployed database before deploying this feature as well.
+
 Create `.env` from [the backend example](../.env.example) if you don't already have one. Fill in the values locally.
 
 | Variable | Value |
