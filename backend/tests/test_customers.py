@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+import re
+from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, insert
@@ -57,5 +59,28 @@ def test_customers_are_scoped_to_an_owned_book(monkeypatch):
         entry_time = datetime.fromisoformat(listed[0].pop("last_transaction_at"))
         assert entry_time.replace(tzinfo=timezone.utc) == latest_entry
         assert listed[0] == {**customer, "balance_paise": 30_000}
+        builder = Mock(wraps=customer_api.build_customers_pdf)
+        monkeypatch.setattr(customer_api, "build_customers_pdf", builder)
+        report = client.get("/api/books/1/customers/report.pdf")
+        assert report.status_code == 200
+        assert report.headers["content-type"] == "application/pdf"
+        assert report.headers["cache-control"] == "no-store"
+        assert "book-1-customers.pdf" in report.headers["content-disposition"]
+        assert report.content.startswith(b"%PDF-")
+        report_book, report_customers = builder.call_args.args
+        assert report_book["business_name"] == "First shop"
+        assert [row["id"] for row in report_customers] == [customer_id]
+        assert sum(row["balance_paise"] for row in report_customers) == 30_000
+        assert client.get("/api/books/2/customers/report.pdf").status_code == 200
+        assert builder.call_args.args[1] == []
+        assert client.get("/api/books/3/customers/report.pdf").status_code == 404
 
     engine.dispose()
+
+
+def test_customers_report_handles_multiple_pages_and_escaped_names():
+    rows = [{"name": "Customer <A & B> " * 5, "phone": "9876543210", "balance_paise": 12345}
+            for _ in range(100)]
+    pdf = customer_api.build_customers_pdf({"business_name": "Shop <A & B>", "location": None}, rows)
+    assert pdf.startswith(b"%PDF-")
+    assert len(re.findall(rb"/Type\s*/Page\b", pdf)) > 1

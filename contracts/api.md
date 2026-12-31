@@ -15,6 +15,7 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 | GET | `/api/books` | Bearer | `200` with a list of book records |
 | POST | `/api/books` | Bearer | `201` with the created book |
 | GET | `/api/books/{book_id}/customers` | Bearer | `200` with a list of customer records and balances |
+| GET | `/api/books/{book_id}/customers/report.pdf` | Bearer and report permission | `200` with the complete customer balance PDF |
 | POST | `/api/books/{book_id}/customers` | Bearer | `201` with the created customer |
 | GET | `/api/books/{book_id}/customers/{customer_id}/ledger` | Bearer | `200` with the ledger and current balance |
 | POST | `/api/books/{book_id}/customers/{customer_id}/ledger` | Bearer | `201` with the updated ledger and balance |
@@ -44,6 +45,8 @@ Only the book owner may call these endpoints.
 POST and PUT accept `{"name":"Assistant","phone":"+919000000000","permissions":{"add_customers":true,"credit":false,"payment":true,"download_report":false}}`. Permissions default to false, must be booleans, and do not accept unknown keys. Phone input accepts an international number or a ten-digit Indian mobile number. Use the normalized phone returned by the API in PUT/DELETE paths. Duplicate staff return HTTP 409. Adding the owner as staff returns HTTP 422. Removing an absent assignment is a successful no-op. Staff may be added before registering and sign in with the normal OTP flow.
 
 ## Ledger and customer details
+
+The customer list's Download PDF action exports every customer in the current book, sorted by name, with phone number, current due, customer count and total due. Search, balance filters and sorting in the browser do not affect this full-book report. Books with no customers produce an empty report. The response uses `application/pdf`, `Cache-Control: no-store` and an attachment filename of `book-{book_id}-customers.pdf`. Owners and staff with `download_report` may export. Unassigned users receive HTTP 404, and staff without report permission receive HTTP 403.
 
 Manual ledger transaction creation requires an `Idempotency-Key` header (1–64 ASCII letters, digits, underscores or hyphens). Generate a unique key for each intended credit or payment. Resubmitting the same key, customer, type and amount returns HTTP 201 with the current ledger without adding another entry. Reusing a customer's key for a different type or amount returns HTTP 409. Missing or invalid keys return HTTP 422. The key is stored directly on the transaction, with a unique constraint per customer. Ownership is checked before looking up a key. Failed saves do not consume the key. Existing transactions and AI-created entries have a null key. AI confirmations do not have idempotency protection.
 
