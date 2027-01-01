@@ -9,6 +9,7 @@ from backend import auth
 from backend.main import app
 from backend.services import phone_email
 
+real_create_session = auth.create_session
 origin = "http://localhost:5173"
 client = TestClient(app, base_url=origin, client=("127.0.0.1", 1234))
 endpoint = "/api/auth/phone-email"
@@ -17,7 +18,8 @@ payload = {"user_json_url": "https://user.phone.email/user_test123.json"}
 
 @pytest.fixture
 def provider(monkeypatch):
-    monkeypatch.setenv("PHONE_EMAIL_LOCAL_CLIENT_ID", "123")
+    monkeypatch.setenv("PHONE_EMAIL_CLIENT_ID", "123")
+    monkeypatch.setenv("FRONTEND_URL", origin)
     monkeypatch.setattr(phone_email, "_used", {})
     monkeypatch.setattr(auth, "create_session", Mock(return_value="test-session"))
     connection = Mock()
@@ -43,10 +45,10 @@ def test_sign_in_once(provider):
 
 
 def test_only_local_when_enabled(provider, monkeypatch):
-    assert client.post(endpoint, json=payload).status_code == 404
-    assert TestClient(app).post(endpoint, json=payload, headers={"Origin": origin}).status_code == 404
-    monkeypatch.delenv("PHONE_EMAIL_LOCAL_CLIENT_ID")
-    assert login().status_code == 404
+    assert client.post(endpoint, json=payload).status_code == 403
+    assert TestClient(app).post(endpoint, json=payload, headers={"Origin": origin}).status_code == 403
+    monkeypatch.delenv("PHONE_EMAIL_CLIENT_ID")
+    assert login().status_code == 503
     phone_email.HTTPSConnection.assert_not_called()
 
 
@@ -71,4 +73,36 @@ def test_reject_wrong_client_and_redirect(provider):
     assert login().status_code == 400
     provider.status = 302
     assert login().status_code == 400
+    auth.create_session.assert_not_called()
+
+
+def test_production_widget_creates_and_revokes_session(provider, monkeypatch, tmp_path):
+    from sqlalchemy import create_engine
+    from database.auth_tables import metadata
+
+    site = "https://ledger.example"
+    monkeypatch.setenv("FRONTEND_URL", site + "/")
+    engine = create_engine("sqlite:///" + str(tmp_path / "sessions.db"))
+    metadata.create_all(engine)
+    monkeypatch.setattr(auth, "engine", engine)
+    monkeypatch.setattr(auth, "create_session", real_create_session)
+    provider.read.return_value = b'{"client_id":"123","user_country_code":"+91","user_phone_number":"9876543210"}'
+    remote = TestClient(app, base_url="https://api.example")
+    result = remote.post(endpoint, headers={"Origin": site}, json=payload)
+    assert result.status_code == 200
+    headers = {"Authorization": "Bearer " + result.json()["token"]}
+    assert remote.get("/api/auth/me", headers=headers).json() == {"phone": "+919876543210"}
+    assert remote.post("/api/auth/logout", headers=headers).status_code == 204
+    assert remote.get("/api/auth/me", headers=headers).status_code == 401
+    engine.dispose()
+
+
+def test_production_rejects_wrong_origin_and_unbound_result(provider, monkeypatch):
+    site = "https://ledger.example"
+    monkeypatch.setenv("FRONTEND_URL", site)
+    assert login().status_code == 403
+    phone_email.HTTPSConnection.assert_not_called()
+    assert client.post(endpoint, headers={"Origin": site}, json=payload).status_code == 503
+    provider.read.return_value = b'{"client_id":"999","user_country_code":"+91","user_phone_number":"9876543210"}'
+    assert client.post(endpoint, headers={"Origin": site}, json=payload).status_code == 400
     auth.create_session.assert_not_called()

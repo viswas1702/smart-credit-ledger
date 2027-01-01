@@ -10,11 +10,11 @@ The production setup uses a Render Web Service for FastAPI, a Render Static Site
 
 ## Phone.Email production setup
 
-1. Use a separate Phone.Email project for production. Set the website URL to the frontend HTTPS origin and Domain URL to its hostname. For the redirect flow set Redirect URL to the same origin followed by `/phone-callback.html`. Confirm the account supports the [access-token integration](https://www.phone.email/docs) and enforces the registered redirect and client ID.
-2. No authentication migration is required. Confirm that Phone.Email rejects reused access tokens before deploying with real customer data. The backend does not track previously accepted provider tokens.
-3. Set `PHONE_EMAIL_CLIENT_ID` and the exact HTTPS `FRONTEND_URL` on the backend. Leave `PHONE_EMAIL_LOCAL_CLIENT_ID` unset. Set the same public ID as `VITE_PHONE_EMAIL_CLIENT_ID` when building the frontend. Never put private keys in Vite variables.
-4. Deploy the backend first. Serve the built `/phone-callback.html` as a static file before any SPA rewrite. Exclude callback query strings from logs and analytics because the provider returns an access token there. The page strips the query before communicating with the opener.
-5. Before release, test with a non-production account. Check successful sign-in, page refresh, logout, a fresh second sign-in, and rejection of tokens from another client. Confirm token expiry with the provider. Do not release if client binding, expiry or redirect enforcement cannot be confirmed.
+1. Set the production website URL and Domain URL in the [Phone.Email widget settings](https://www.phone.email/docs-sign-in-with-phone). The legacy Redirect URL is unused. Use a separate client for localhost if production restricts the domain.
+2. Set `PHONE_EMAIL_CLIENT_ID` and the exact HTTPS `FRONTEND_URL` on the backend. Use the same public ID for `VITE_PHONE_EMAIL_CLIENT_ID` when building React. Never put private keys in Vite variables.
+3. Serve the built `/phone-email.html` widget as a static file before the SPA rewrite. The app posts the private verification URL to FastAPI. Never log the URL or response body.
+4. Test on a staging HTTPS origin with a test account before release. The verified provider response must include a matching `client_id` in production and a recent Last-Modified header. The public guide does not guarantee these fields. Missing evidence blocks sign-in. Confirm login, reload and logout work.
+5. Duplicate results are rejected in the current process only. Confirm provider-side single-use verification before handling real customer data across workers or restarts. No database migration is required.
 
 ## Customer balance migration
 
