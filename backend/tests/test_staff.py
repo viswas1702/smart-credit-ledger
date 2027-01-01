@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from backend import books as book_api, chat, chat_changes, chat_tools, customers as customer_api, ledger, staff
 from backend.auth import signed_in_phone
 from backend.main import app
+from backend.migrate_customer_balances import migrate
 from database.auth_tables import users
 from database.book_tables import books
 from database.customer_tables import customers
@@ -35,6 +36,7 @@ def workplace(monkeypatch):
         ])
         connection.execute(insert(customers).values(id=1, book_id=1, name="Ravi", phone="9876543211"))
         connection.execute(insert(transactions).values(customer_id=1, type="credit", amount=10000))
+        migrate(connection)
     with TestClient(app) as client:
         yield client, actor, engine
     engine.dispose()
@@ -72,6 +74,10 @@ def test_mixed_book_list_uses_one_query_without_auth_lookup(workplace):
     items = chat_tools.run_tool("list_books", {}, OWNER)["items"]
     assert len(queries) == 1
     assert sorted(items, key=lambda book: book["id"]) == result
+
+    queries.clear()
+    assert client.get("/api/books/2/customers").status_code == 200
+    assert len(queries) == 2  # One staff access check and one customer list query.
 
 
 def test_owner_manages_access_and_revocation_hides_book(workplace):

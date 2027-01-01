@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 from backend import chat, chat_changes, chat_tools, ledger
 from backend.auth import signed_in_phone
 from backend.main import app
+from backend.migrate_customer_balances import migrate
 from database.auth_tables import users
 from database.book_tables import books
 from database.customer_tables import customers
@@ -45,6 +46,7 @@ def ledger_db(monkeypatch):
             {"customer_id": 2, "type": "credit", "amount": 90000,
              "created_at": datetime(2026, 12, 1, 11, 0, tzinfo=timezone.utc)},
         ])
+        migrate(connection)
     yield engine, owner
     engine.dispose()
 
@@ -130,7 +132,25 @@ def test_gemini_tool_round_trip_and_preview_does_not_write(monkeypatch, ledger_d
         assert len(confirmed.json()["receipts"]) == 2
         ledger_response = client.get("/api/books/1/customers/1/ledger")
         assert ledger_response.json()["balance_paise"] == 62345
+        with engine.connect() as connection:
+            assert connection.scalar(select(customers.c.balance_paise).where(customers.c.id == 1)) == 62345
         assert [entry["type"] for entry in ledger_response.json()["transactions"][:2]] == ["payment", "credit"]
+
+
+def test_failed_ai_save_restores_existing_customer_summary(monkeypatch, ledger_db):
+    engine, owner = ledger_db
+    monkeypatch.setitem(app.dependency_overrides, signed_in_phone, lambda: owner)
+    summary = select(customers.c.balance_paise, customers.c.last_transaction_at).where(customers.c.id == 1)
+    with engine.connect() as connection:
+        before = connection.execute(summary).one()
+    with TestClient(app) as client:
+        response = client.post("/api/chat/confirm", json={"steps": [
+            {"kind": "transaction", "book_id": 1, "customer_id": 1, "type": "credit", "amount": 100},
+            {"kind": "transaction", "book_id": 1, "customer_id": 1, "type": "payment", "amount": 99999},
+        ]})
+        assert response.status_code == 409
+    with engine.connect() as connection:
+        assert connection.execute(summary).one() == before
 
 
 def test_confirm_dependent_steps_and_roll_back_if_a_later_step_fails(monkeypatch, ledger_db):

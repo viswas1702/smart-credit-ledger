@@ -8,6 +8,14 @@ The production setup uses a Render Web Service for FastAPI, a Render Static Site
 | Frontend | [smart-credit-ledger-frontend.onrender.com](https://smart-credit-ledger-frontend.onrender.com) |
 | Database | Neon, reached by the backend through `DATABASE_URL` |
 
+## Customer balance migration
+
+1. Pause writes from every backend sharing the database, including local and older Render instances. Back up the database.
+2. Run `python -m backend.migrate_customer_balances` from the updated checkout against the target database. The migration locks customer rows while rebuilding balances and latest transaction dates.
+3. Deploy the updated backend to all writers before resuming writes. Compare a customer list balance with its ledger and verify a customer without entries has zero due.
+
+Older backends and direct transaction imports bypass the summary update. If they write data, pause writes and rerun the migration before serving the new customer list.
+
 ## Render backend
 
 Use a **Web Service** connected to `main`, with the repository root as the root directory.

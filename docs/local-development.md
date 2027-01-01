@@ -2,6 +2,16 @@
 
 Use Python 3.12 and Node.js 22 to match the GitHub Actions workflow. Commands below are for Windows Command Prompt and start from the repository root.
 
+## Customer balances on an existing database
+
+Use an isolated database for local migration tests. If several apps share a database, follow the [deployment sequence](deployment.md#customer-balance-migration) before allowing writes.
+
+```cmd
+python -m backend.migrate_customer_balances
+```
+
+This adds missing customer summary columns and rebuilds both fields from transaction history. It can be run again to repair summaries after imports. Fresh databases created with the updated models already have the columns.
+
 ## Backend configuration
 
 For Neon connections, the backend first uses the operating system's DNS resolver. If hostname resolution fails, it resolves the hostname through Google's DNS-over-HTTPS endpoint and supplies the resulting addresses to psycopg. This preserves the configured hostname, SSL options and credentials. No IP addresses are hardcoded or permanently cached, and only the database hostname is sent to the DNS endpoint. Other database hosts and explicitly configured host addresses are unaffected.
