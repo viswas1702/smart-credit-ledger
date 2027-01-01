@@ -11,9 +11,8 @@ from database.book_tables import books
 from database.customer_tables import customers
 from database.transaction_tables import transaction_delta, transactions
 
-from .books import book_fields
 from .services.connection import engine
-from .services.book_access import require_book_access, visible_books
+from .services.book_access import books_with_access, format_book, require_book_access, visible_books
 
 india_time = timezone(timedelta(hours=5, minutes=30))
 page_size = 20
@@ -93,11 +92,12 @@ def similar_names(query, candidates):
 
 
 def list_books(connection, data, phone):
-    statement = select(*book_fields).where(visible_books(phone)).order_by(books.c.business_name, books.c.id)
-    if not data.query:
-        return paged(connection, statement, data.offset)
-    result = paged(connection, statement.where(books.c.business_name.icontains(data.query, autoescape=True)), data.offset)
-    if not result["items"] and data.offset == 0:
+    statement = books_with_access(phone).order_by(books.c.business_name, books.c.id)
+    query = statement
+    if data.query:
+        query = statement.where(books.c.business_name.icontains(data.query, autoescape=True))
+    result = paged(connection, query, data.offset)
+    if data.query and not result["items"] and data.offset == 0:
         candidates = connection.execute(statement.limit(500)).mappings().all()
         key = name_key(data.query)
         formatted_matches = [dict(row) for row in candidates if key and name_key(row["business_name"]) == key]
@@ -105,6 +105,7 @@ def list_books(connection, data, phone):
             result["items"] = formatted_matches[:page_size]
         else:
             result["suggestions"] = similar_names(data.query, ({"name": row["business_name"]} for row in candidates))
+    result["items"] = [format_book(row) for row in result["items"]]
     return result
 
 
@@ -261,11 +262,6 @@ def run_tool(name, arguments, phone):
         ]}
     try:
         with engine.connect() as connection:
-            result = execute(connection, data, phone)
-            if name == "list_books":
-                for book in result["items"]:
-                    access = require_book_access(connection, book["id"], phone)
-                    book.update(is_owner=access["is_owner"], permissions=access["permissions"])
-            return result
+            return execute(connection, data, phone)
     except HTTPException as error:
         return {"error": error.detail}

@@ -3,7 +3,7 @@ import json
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, insert, select
+from sqlalchemy import create_engine, event, func, insert, select
 from sqlalchemy.pool import StaticPool
 
 from backend import books as book_api, chat, chat_changes, chat_tools, customers as customer_api, ledger, staff
@@ -44,6 +44,34 @@ def grant(client, **permissions):
     return client.post("/api/books/1/staff", json={
         "name": "Assistant", "phone": "9876543210", "permissions": permissions,
     })
+
+
+def test_mixed_book_list_uses_one_query_without_auth_lookup(workplace):
+    client, actor, engine = workplace
+    assert grant(client, credit=True).status_code == 201
+    actor["phone"] = OTHER
+    assert client.post("/api/books/2/staff", json={
+        "name": "Assistant", "phone": OWNER, "permissions": {"payment": True},
+    }).status_code == 201
+    actor["phone"] = OWNER
+    queries = []
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def count_query(*args):
+        queries.append(1)
+
+    result = client.get("/api/books").json()
+    assert len(queries) == 1
+    assert [book["id"] for book in result] == [1, 2]
+    assert result[0]["is_owner"] and all(result[0]["permissions"].values())
+    assert not result[1]["is_owner"]
+    assert result[1]["permissions"] == {key: key == "payment" for key in FLAGS}
+    assert all("owner_phone" not in book for book in result)
+
+    queries.clear()
+    items = chat_tools.run_tool("list_books", {}, OWNER)["items"]
+    assert len(queries) == 1
+    assert sorted(items, key=lambda book: book["id"]) == result
 
 
 def test_owner_manages_access_and_revocation_hides_book(workplace):

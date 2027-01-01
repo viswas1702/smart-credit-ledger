@@ -3,16 +3,15 @@ from enum import Enum
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import insert, select
+from sqlalchemy import insert
 
 from database.book_tables import books
 
 from .auth import signed_in_phone
 from .services.connection import engine
-from .services.book_access import require_book_access, visible_books
+from .services.book_access import book_fields, books_with_access, format_book, require_book_access
 
 router = APIRouter(prefix="/api/books", tags=["books"])
-book_fields = (books.c.id, books.c.business_name, books.c.location, books.c.business_type)
 
 
 class BusinessType(str, Enum):
@@ -34,12 +33,9 @@ class NewBook(BaseModel):
 
 @router.get("")
 def list_books(response: Response, phone: str = Depends(signed_in_phone)):
-    query = select(*book_fields).where(visible_books(phone)).order_by(books.c.id)
+    query = books_with_access(phone).order_by(books.c.id)
     with engine.connect() as connection:
-        results = connection.execute(query).mappings().all()
-        result = [dict(book, **{field: access[field] for field in ("is_owner", "permissions")})
-                  for book in results
-                  for access in [require_book_access(connection, book["id"], phone)]]
+        result = [format_book(row) for row in connection.execute(query).mappings()]
     response.headers["Cache-Control"] = "no-store"
     return result
 
