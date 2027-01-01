@@ -24,7 +24,7 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 ## Sign-in
 
 - Both clients post only `{user_json_url}` from the Phone.Email widget. FastAPI fetches the verified number from a fixed HTTPS provider host, refuses redirects and requires a Last-Modified timestamp within five minutes. Never share or log the private URL.
-- The configured frontend origin must match. HTTPS deployments require a matching provider `client_id`. Loopback development also permits HTTP at localhost or 127.0.0.1 on port 5173 and allows an omitted client ID. Reuse checks are limited to one server process.
+- The configured frontend origin must match. If Phone.Email supplies `client_id`, it must match the configured ID. When absent, the API cannot confirm which application requested verification. HTTP is allowed only for loopback development at localhost or 127.0.0.1 on port 5173. Reuse checks are limited to one server process.
 - Send `Authorization: Bearer <token>` on authenticated requests. The server session lasts seven days. The frontend stores the token in `sessionStorage` and checks `/api/auth/me` on reload in the same tab. Logout invalidates the token on the server and clears it in the browser.
 
 ## Books and customers

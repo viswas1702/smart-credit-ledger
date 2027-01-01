@@ -1,3 +1,4 @@
+import json
 from email.utils import formatdate
 from time import time
 from unittest.mock import Mock
@@ -76,7 +77,8 @@ def test_reject_wrong_client_and_redirect(provider):
     auth.create_session.assert_not_called()
 
 
-def test_production_widget_creates_and_revokes_session(provider, monkeypatch, tmp_path):
+@pytest.mark.parametrize("include_client_id", [False, True])
+def test_production_widget_creates_and_revokes_session(provider, monkeypatch, tmp_path, include_client_id):
     from sqlalchemy import create_engine
     from database.auth_tables import metadata
 
@@ -86,7 +88,11 @@ def test_production_widget_creates_and_revokes_session(provider, monkeypatch, tm
     metadata.create_all(engine)
     monkeypatch.setattr(auth, "engine", engine)
     monkeypatch.setattr(auth, "create_session", real_create_session)
-    provider.read.return_value = b'{"client_id":"123","user_country_code":"+91","user_phone_number":"9876543210"}'
+    profile = {"user_country_code": "+91", "user_phone_number": "9876543210",
+               "user_first_name": "Test", "user_last_name": "User"}
+    if include_client_id:
+        profile["client_id"] = "123"
+    provider.read.return_value = json.dumps(profile).encode()
     remote = TestClient(app, base_url="https://api.example")
     result = remote.post(endpoint, headers={"Origin": site}, json=payload)
     assert result.status_code == 200
@@ -97,12 +103,11 @@ def test_production_widget_creates_and_revokes_session(provider, monkeypatch, tm
     engine.dispose()
 
 
-def test_production_rejects_wrong_origin_and_unbound_result(provider, monkeypatch):
+def test_production_rejects_wrong_origin_and_mismatched_client(provider, monkeypatch):
     site = "https://ledger.example"
     monkeypatch.setenv("FRONTEND_URL", site)
     assert login().status_code == 403
     phone_email.HTTPSConnection.assert_not_called()
-    assert client.post(endpoint, headers={"Origin": site}, json=payload).status_code == 503
     provider.read.return_value = b'{"client_id":"999","user_country_code":"+91","user_phone_number":"9876543210"}'
     assert client.post(endpoint, headers={"Origin": site}, json=payload).status_code == 400
     auth.create_session.assert_not_called()

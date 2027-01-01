@@ -39,15 +39,13 @@ def fetch_result(filename):
         connection.close()
 
 
-def verified_phone(url, client_id, *, require_client_id):
+def verified_phone(url, client_id):
     match = re.fullmatch(r"https://user\.phone\.email/(user_[A-Za-z0-9_-]{1,220}\.json)", url)
     if not match:
         raise HTTPException(400, "Invalid Phone.Email link.")
     result = fetch_result(match[1])
     if not isinstance(result, dict) or result.get("error") or result.get("success") is False:
         raise HTTPException(400, "Invalid Phone.Email verification.")
-    if require_client_id and "client_id" not in result:
-        raise HTTPException(503, "Phone.Email did not identify the app. Check the provider configuration.")
     if "client_id" in result and str(result["client_id"]) != client_id:
         raise HTTPException(400, "Invalid Phone.Email verification.")
     country = str(result.get("user_country_code", "")).removeprefix("+")
