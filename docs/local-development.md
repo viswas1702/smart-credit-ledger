@@ -54,12 +54,12 @@ Create `.env` from [the backend example](../.env.example) if you don't already h
 | Variable | Value |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection URL using the `postgresql+psycopg://` scheme. Preserve the connection parameters supplied by Neon. |
-| `PHONE_EMAIL_LOCAL_CLIENT_ID` | Public Phone.Email client ID for local sign-in. |
-| `FRONTEND_URL` | Optional allowed browser origin. Leave blank for Vite's local API proxy. |
+| `PHONE_EMAIL_CLIENT_ID` | Public Phone.Email client ID for local sign-in. |
+| `FRONTEND_URL` | Set to `http://localhost:5173` for local sign-in. Open that exact address. |
 | `GEMINI_API_KEY` | Key from [Google AI Studio](https://aistudio.google.com/api-keys). Set it on the backend to enable chat for signed-in users. |
 | `GEMINI_MODEL` | Optional Gemini Developer API model ID. Defaults to `gemini-3.5-flash-lite`. |
 
-Use the same public client ID in both environment files. Restart both servers after changing configuration. Open http://localhost:5173 and use the Phone.Email popup. Keep the database URL private and use a test database. Never share a verification URL.
+Use the same public client ID in both environment files. Restart both servers after changing configuration. Open http://localhost:5173 and choose Sign in with phone. The widget does not use the legacy Redirect URL. Leave the local Domain URL blank. Use a separate client if the existing client is restricted to your deployed domain. The widget returns a private verification URL that FastAPI checks directly with Phone.Email. Keep the database URL private and use a test database. Never share a verification URL.
 
 After adding the Gemini API key, restart the backend and open **Ask AI** at the bottom of the signed-in dashboard. Chat sends the recent conversation and relevant ledger tool results to Gemini. Keep the key in the backend environment. Ask about books, customers, balances, and transactions, or prepare a credit, payment, customer, or book. Ask AI can prepare several changes from one message. Review the ordered list and choose **Confirm and save** to save them together. If a change fails, the entire set is rolled back.
 

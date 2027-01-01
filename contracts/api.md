@@ -8,8 +8,7 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 | --- | --- | --- | --- |
 | GET | `/` | Public | `200` with `{"message":"smart-credit-ledger API is running"}` |
 | GET | `/api/health` | Public | `200` with `{"status":"ok"}` after PostgreSQL answers `SELECT 1` |
-| POST | `/api/auth/phone-email/token` | Configured HTTPS frontend | `200` with `{token, phone}` |
-| POST | `/api/auth/phone-email` | Local development only | `200` with `{token, phone}` |
+| POST | `/api/auth/phone-email` | Configured frontend origin | `200` with `{token, phone}` |
 | GET | `/api/auth/me` | Bearer | `200` with `{phone}` |
 | POST | `/api/auth/logout` | Bearer | `204` with no body |
 | GET | `/api/books` | Bearer | `200` with a list of book records |
@@ -24,9 +23,8 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 
 ## Sign-in
 
-- Production sends only `{access_token}` in the POST body. The API exchanges it at Phone.Email using its configured client ID. The provider must validate client binding and expiry. The API stores only the session token hash. If Phone.Email accepts a previously used access token, it can create another session. The app never accepts a phone number from the client.
-- The local Phone.Email widget returns a private verification URL. POST only `{"user_json_url":"<verification URL>"}` through the local Vite proxy. Never log this URL. The endpoint is omitted from OpenAPI.
-- FastAPI fetches the result directly from `user.phone.email`, checks the modification time (five minutes), checks the client ID when present and uses the verified phone to create a session. Replay protection is per process. Missing configuration or a non-local request returns 404.
+- Both clients post only `{user_json_url}` from the Phone.Email widget. FastAPI fetches the verified number from a fixed HTTPS provider host, refuses redirects and requires a Last-Modified timestamp within five minutes. Never share or log the private URL.
+- The configured frontend origin must match. HTTPS deployments require a matching provider `client_id`. Loopback development also permits HTTP at localhost or 127.0.0.1 on port 5173 and allows an omitted client ID. Reuse checks are limited to one server process.
 - Send `Authorization: Bearer <token>` on authenticated requests. The server session lasts seven days. The frontend stores the token in `sessionStorage` and checks `/api/auth/me` on reload in the same tab. Logout invalidates the token on the server and clears it in the browser.
 
 ## Books and customers
@@ -91,7 +89,7 @@ The PDF report covers the full ledger in entry order, with times shown in IST. I
 | `400` | Invalid or expired phone verification |
 | `401` | Bearer token is missing, invalid, or expired |
 | `404` | The book is missing or belongs to another user, or the customer is missing from that book |
-| `409` | A payment exceeds the customer balance or a local verification link was already used |
+| `409` | A payment exceeds the customer balance or a verification link was already used |
 | `422` | FastAPI rejected a request body or path parameter |
 | `503` | The database health check failed or Phone.Email verification is unavailable |
 

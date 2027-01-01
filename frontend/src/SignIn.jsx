@@ -7,10 +7,9 @@ import shop from "./shop.svg";
 import { apiRequest } from "./api.js";
 
 const sessionKey = "ledger.session";
-const clientId = import.meta.env.VITE_PHONE_EMAIL_CLIENT_ID?.trim();
-const productionLogin = import.meta.env.PROD && clientId && window.location.protocol === "https:";
-const localLogin = import.meta.env.DEV && clientId &&
-  ["http://localhost:5173", "http://127.0.0.1:5173"].includes(window.location.origin);
+const phoneEmailEnabled = import.meta.env.VITE_PHONE_EMAIL_CLIENT_ID?.trim() &&
+  (window.location.protocol === "https:" ||
+   ["http://localhost:5173", "http://127.0.0.1:5173"].includes(window.location.origin));
 
 function PageHeader({ user, busy, onSignOut }) {
   return (
@@ -46,7 +45,6 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const widget = useRef(null);
-  const popup = useRef(null);
 
   const sessionExpired = useCallback(() => {
     sessionStorage.removeItem(sessionKey);
@@ -74,23 +72,13 @@ export default function SignIn() {
     return () => controller.abort();
   }, [restoring, token]);
 
-  function openPhoneEmail() {
-    setError("");
-    const login = new URL("https://www.phone.email/auth/log-in");
-    login.searchParams.set("client_id", clientId);
-    login.searchParams.set("redirect_url", window.location.origin + "/phone-callback.html");
-    popup.current?.close();
-    popup.current = window.open(login.href, "_blank", "popup,width=500,height=600");
-    if (!popup.current) setError("Allow popups for this site and try again.");
-  }
-
-  async function verify(value) {
+  async function verify(url) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const result = await authRequest(productionLogin ? "phone-email/token" : "phone-email", {
-        method: "POST", body: productionLogin ? { access_token: value } : { user_json_url: value }
+      const result = await authRequest("phone-email", {
+        method: "POST", body: { user_json_url: url }
       });
       sessionStorage.setItem(sessionKey, result.token);
       setToken(result.token);
@@ -103,19 +91,16 @@ export default function SignIn() {
   }
 
   useEffect(() => {
-    if ((!localLogin && !productionLogin) || user || restoring || busy) return;
+    if (!phoneEmailEnabled || user || restoring || busy) return;
     function receive(event) {
-      const source = productionLogin ? popup.current : widget.current?.contentWindow;
-      if (!source || event.source !== source ||
+      if (!widget.current || event.source !== widget.current.contentWindow ||
           event.origin !== window.location.origin || event.data?.type !== "phone-email") return;
-      popup.current = null;
-      const value = productionLogin ? event.data.token : event.data.url;
-      if (!value || typeof value !== "string") {
-        setError("Phone verification did not finish. Please try again.");
+      if (typeof event.data.url !== "string" || !event.data.url) {
+        setError("Phone.Email could not load. Refresh the page to try again.");
         return;
       }
       window.removeEventListener("message", receive);
-      verify(value);
+      verify(event.data.url);
     }
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
@@ -153,15 +138,11 @@ export default function SignIn() {
           <div className={user ? "workspace" : "auth-card"}>
             {user ? (
               <WorkspaceRoutes token={token} onSessionExpired={sessionExpired} ledgerRevision={ledgerRevision} />
-            ) : productionLogin || localLogin ? (
+            ) : phoneEmailEnabled ? (
               <div aria-busy={busy}>
                 <h1>Sign in</h1>
                 <p className="form-intro">Verify your number in the Phone.Email popup.</p>
-                {busy ? <p role="status">Verifying…</p> : productionLogin ? (
-                  <button type="button" className="phone-sign-in" onClick={openPhoneEmail}>
-                    <Icon name="phone" /> Sign in with phone
-                  </button>
-                ) : (
+                {busy ? <p role="status">Verifying…</p> : (
                   <iframe ref={widget} title="Phone.Email verification" src="/phone-email.html"
                     width="100%" height="54" style={{ display: "block", border: 0 }} />
                 )}
