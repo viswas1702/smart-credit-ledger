@@ -21,8 +21,8 @@ The access path is **signed-in user → owned or assigned book → customer → 
 - The PostgreSQL write transaction locks the customer row before checking the amount owed and writing the entry. A repayment greater than the current amount owed is rejected.
 - Replaying an identical manual submission with the same customer and idempotency key returns the ledger without changing the summary. There is no reversal, edit, or delete route for transactions.
 
-## Location and OTP
+## Location and phone verification
 
-The browser can send a one-time location reading to Geoapify, or BigDataCloud if a Geoapify key is absent, to resolve a readable address. Only the address text is saved to a book. Twilio sends and checks OTP codes. PostgreSQL holds users and sessions without storing OTP codes.
+The browser can send a one-time location reading to Geoapify, or BigDataCloud if a Geoapify key is absent, to resolve a readable address. Only the address text is saved to a book. Phone.Email handles verification. PostgreSQL stores users and sessions without verification codes or verification URLs.
 
 See [local setup](../docs/local-development.md) for creating tables and handling an older transaction column name.

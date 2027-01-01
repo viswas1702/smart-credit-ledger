@@ -8,8 +8,7 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 | --- | --- | --- | --- |
 | GET | `/` | Public | `200` with `{"message":"smart-credit-ledger API is running"}` |
 | GET | `/api/health` | Public | `200` with `{"status":"ok"}` after PostgreSQL answers `SELECT 1` |
-| POST | `/api/auth/otp` | Public | `202` with `{"resend_after":60}` |
-| POST | `/api/auth/verify` | Public | `200` with `{token, phone}` |
+| POST | `/api/auth/phone-email` | Local development only | `200` with `{token, phone}` |
 | GET | `/api/auth/me` | Bearer | `200` with `{phone}` |
 | POST | `/api/auth/logout` | Bearer | `204` with no body |
 | GET | `/api/books` | Bearer | `200` with a list of book records |
@@ -24,8 +23,8 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 
 ## Sign-in
 
-- Request an SMS with `{"phone":"+919000000000"}`. The phone must start with `+`, followed by a nonzero digit and 7 to 14 more digits. The frontend uses `resend_after` as a countdown. SMS delivery and verification limits are handled by Twilio Verify.
-- Verify with `{"phone":"+919000000000","code":"012345"}`. The code is a six-digit string so leading zeroes are preserved. A successful check creates or finds the account and returns its phone and an opaque session token.
+- The Phone.Email widget returns a private verification URL. POST only `{"user_json_url":"<verification URL>"}` through the local Vite proxy. Never log this URL. The endpoint is omitted from OpenAPI.
+- FastAPI fetches the result directly from `user.phone.email`, checks the modification time (five minutes), checks the client ID when present and uses the verified phone to create a session. Replay protection is per process. Missing configuration or a non-local request returns 404.
 - Send `Authorization: Bearer <token>` on authenticated requests. The server session lasts seven days. The frontend stores the token in `sessionStorage` and checks `/api/auth/me` on reload in the same tab. Logout invalidates the token on the server and clears it in the browser.
 
 ## Books and customers
@@ -43,7 +42,7 @@ Only the book owner may call these endpoints.
 | PUT | `/api/books/{book_id}/staff/{staff_phone}` | Replace name and permissions. The phone cannot be changed. |
 | DELETE | `/api/books/{book_id}/staff/{staff_phone}` | Remove access, returning HTTP 204. |
 
-POST and PUT accept `{"name":"Assistant","phone":"+919000000000","permissions":{"add_customers":true,"credit":false,"payment":true,"download_report":false}}`. Permissions default to false, must be booleans, and do not accept unknown keys. Phone input accepts an international number or a ten-digit Indian mobile number. Use the normalized phone returned by the API in PUT/DELETE paths. Duplicate staff return HTTP 409. Adding the owner as staff returns HTTP 422. Removing an absent assignment is a successful no-op. Staff may be added before registering and sign in with the normal OTP flow.
+POST and PUT accept `{"name":"Assistant","phone":"+919000000000","permissions":{"add_customers":true,"credit":false,"payment":true,"download_report":false}}`. Permissions default to false, must be booleans, and do not accept unknown keys. Phone input accepts an international number or a ten-digit Indian mobile number. Use the normalized phone returned by the API in PUT/DELETE paths. Duplicate staff return HTTP 409. Adding the owner as staff returns HTTP 422. Removing an absent assignment is a successful no-op. Staff may be added before registering and sign in with the Phone.Email flow.
 
 ## Ledger and customer details
 
@@ -87,12 +86,11 @@ The PDF report covers the full ledger in entry order, with times shown in IST. I
 
 | Status | Meaning |
 | --- | --- |
-| `400` | OTP is incorrect, expired, or invalid |
+| `400` | Invalid or expired phone verification |
 | `401` | Bearer token is missing, invalid, or expired |
 | `404` | The book is missing or belongs to another user, or the customer is missing from that book |
-| `409` | A payment exceeds the customer's balance |
+| `409` | A payment exceeds the customer balance or a verification was already used |
 | `422` | FastAPI rejected a request body or path parameter |
-| `429` | Twilio reports too many attempts |
-| `503` | The database health check failed or SMS verification is unavailable |
+| `503` | The database health check failed or Phone.Email verification is unavailable |
 
 Application errors return `{"detail":"Message"}`. Validation errors use FastAPI's array of field-level details.

@@ -1,5 +1,9 @@
 # CI and deployment
 
+> **Release blocker**
+>
+> New sign-ins only work in local development. Keep this revision off production until server-side verification can reliably bind results to this app and reject replays across processes and restarts. The production frontend currently disables sign-in.
+
 The production setup uses a Render Web Service for FastAPI, a Render Static Site for React, and Neon PostgreSQL.
 
 | Component | Service |
@@ -26,9 +30,9 @@ Use a **Web Service** connected to `main`, with the repository root as the root 
 | Build command | `pip install -r backend/requirements.txt` |
 | Start command | `uvicorn backend.main:app --host 0.0.0.0 --port $PORT` |
 | Health check path | `/api/health` |
-| Environment | `DATABASE_URL`, `FRONTEND_URL`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` |
+| Environment | `DATABASE_URL`, `FRONTEND_URL` |
 
-Set `FRONTEND_URL` to the exact origin of the deployed frontend. Add the database and Twilio values in Render's Environment settings. The health endpoint checks database connectivity. It doesn't verify that every application table exists or that Twilio can send SMS.
+Set `FRONTEND_URL` to the exact origin of the deployed frontend. Keep the database URL in Render's Environment settings. The health endpoint checks database connectivity only.
 
 ## Render frontend
 
@@ -61,4 +65,4 @@ This serves the React app when a user opens or reloads a URL such as `/books/2/c
 3. Merge into `main`. To gate automatic deployments on CI, set **Auto-Deploy → After CI Checks Pass** on both Git-connected Render services. A change outside `frontend/` may not trigger a frontend build when the static site's root directory is `frontend`.
 4. Confirm the expected commit in Render's Deploys or Events page. Verify [API health](https://smart-credit-ledger.onrender.com/api/health), open the frontend, and check sign-in and the customer ledger using a test account.
 
-If the frontend shows an API error, check `VITE_API_URL` and the backend's `FRONTEND_URL`. If the OTP endpoint responds with `503`, check the backend's Twilio variables and the Twilio Verify logs.
+If the frontend shows an API error, check `VITE_API_URL` and the backend's `FRONTEND_URL`.
