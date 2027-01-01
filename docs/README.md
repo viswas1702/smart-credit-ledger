@@ -1,6 +1,6 @@
 # Smart Credit Ledger
 
-Smart Credit Ledger is a web app for managing customer credit across one or more business books. A merchant signs in through Phone.Email locally, opens a book, adds or searches for customers, and records credit or payments in each customer's ledger.
+Smart Credit Ledger is a web app for managing customer credit across one or more business books. A merchant signs in through Phone.Email, opens a book, adds or searches for customers, and records credit or payments in each customer's ledger.
 
 ## Guides
 
@@ -18,7 +18,7 @@ Smart Credit Ledger is a web app for managing customer credit across one or more
 | Frontend | React and Vite in [frontend/](../frontend/) |
 | API | FastAPI routes in [backend/](../backend/) |
 | Data | SQLAlchemy table definitions in [database/](../database/) and PostgreSQL on Neon |
-| Sign-in | Phone.Email for local development only, with bearer sessions stored in PostgreSQL |
+| Sign-in | Phone.Email (production token exchange or local widget), with bearer sessions stored in PostgreSQL |
 | Address lookup | Browser geolocation with Geoapify, or BigDataCloud for locality lookup when Geoapify is unconfigured |
 
 The current app supports book creation and switching, optional business addresses, and customer ledgers. The customer list shows due amounts and supports search, balance filters, and sorting by name, amount, or transaction date.

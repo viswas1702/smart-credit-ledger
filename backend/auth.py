@@ -5,14 +5,14 @@ from secrets import token_urlsafe
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 
 from database.auth_tables import sessions, users
 
 from .services.connection import engine
-from .services.phone_email import verified_phone
+from .services.phone_email import exchange_token, verified_phone
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
@@ -51,10 +51,30 @@ class PhoneEmailRequest(BaseModel, extra="forbid"):
     user_json_url: str = Field(max_length=300)
 
 
+class TokenRequest(BaseModel, extra="forbid"):
+    access_token: SecretStr = Field(min_length=1, max_length=4096)
+
+
+@router.post("/phone-email/token")
+def phone_email_token(data: TokenRequest, request: Request, response: Response):
+    client_id = os.getenv("PHONE_EMAIL_CLIENT_ID", "").strip()
+    origin = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+    if not client_id or not origin.startswith("https://"):
+        raise HTTPException(503, "Phone sign-in is not configured.")
+    if request.headers.get("origin") != origin:
+        raise HTTPException(403, "Unexpected sign-in origin.")
+    token = data.access_token.get_secret_value()
+    if not token.isascii() or not token.isprintable() or " " in token:
+        raise HTTPException(400, "Invalid verification token.")
+    phone = exchange_token(token, client_id)
+    response.headers["Cache-Control"] = "no-store"
+    return {"token": create_session(phone), "phone": phone}
+
+
 @router.post("/phone-email", include_in_schema=False)
 def phone_email_login(data: PhoneEmailRequest, request: Request, response: Response):
     client_id = os.getenv("PHONE_EMAIL_LOCAL_CLIENT_ID")
-    if (not client_id or not request.client
+    if (os.getenv("PHONE_EMAIL_CLIENT_ID") or not client_id or not request.client
             or request.client.host not in ("127.0.0.1", "::1")
             or request.url.hostname not in ("localhost", "127.0.0.1")
             or request.headers.get("origin") not in (

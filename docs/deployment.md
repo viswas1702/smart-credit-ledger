@@ -1,9 +1,5 @@
 # CI and deployment
 
-> **Release blocker**
->
-> New sign-ins only work in local development. Keep this revision off production until server-side verification can reliably bind results to this app and reject replays across processes and restarts. The production frontend currently disables sign-in.
-
 The production setup uses a Render Web Service for FastAPI, a Render Static Site for React, and Neon PostgreSQL.
 
 | Component | Service |
@@ -11,6 +7,14 @@ The production setup uses a Render Web Service for FastAPI, a Render Static Site
 | API | [smart-credit-ledger.onrender.com](https://smart-credit-ledger.onrender.com) |
 | Frontend | [smart-credit-ledger-frontend.onrender.com](https://smart-credit-ledger-frontend.onrender.com) |
 | Database | Neon, reached by the backend through `DATABASE_URL` |
+
+## Phone.Email production setup
+
+1. Use a separate Phone.Email project for production. Set the website URL to the frontend HTTPS origin and Domain URL to its hostname. For the redirect flow set Redirect URL to the same origin followed by `/phone-callback.html`. Confirm the account supports the [access-token integration](https://www.phone.email/docs) and enforces the registered redirect and client ID.
+2. No authentication migration is required. Confirm that Phone.Email rejects reused access tokens before deploying with real customer data. The backend does not track previously accepted provider tokens.
+3. Set `PHONE_EMAIL_CLIENT_ID` and the exact HTTPS `FRONTEND_URL` on the backend. Leave `PHONE_EMAIL_LOCAL_CLIENT_ID` unset. Set the same public ID as `VITE_PHONE_EMAIL_CLIENT_ID` when building the frontend. Never put private keys in Vite variables.
+4. Deploy the backend first. Serve the built `/phone-callback.html` as a static file before any SPA rewrite. Exclude callback query strings from logs and analytics because the provider returns an access token there. The page strips the query before communicating with the opener.
+5. Before release, test with a non-production account. Check successful sign-in, page refresh, logout, a fresh second sign-in, and rejection of tokens from another client. Confirm token expiry with the provider. Do not release if client binding, expiry or redirect enforcement cannot be confirmed.
 
 ## Customer balance migration
 
@@ -30,7 +34,7 @@ Use a **Web Service** connected to `main`, with the repository root as the root 
 | Build command | `pip install -r backend/requirements.txt` |
 | Start command | `uvicorn backend.main:app --host 0.0.0.0 --port $PORT` |
 | Health check path | `/api/health` |
-| Environment | `DATABASE_URL`, `FRONTEND_URL` |
+| Environment | `DATABASE_URL`, `FRONTEND_URL`, `PHONE_EMAIL_CLIENT_ID` |
 
 Set `FRONTEND_URL` to the exact origin of the deployed frontend. Keep the database URL in Render's Environment settings. The health endpoint checks database connectivity only.
 
@@ -44,6 +48,7 @@ Use a **Static Site** connected to `main`.
 | Build command | `npm ci && npm run build` |
 | Publish directory | `dist` |
 | `VITE_API_URL` | `https://smart-credit-ledger.onrender.com` |
+| `VITE_PHONE_EMAIL_CLIENT_ID` | Production public client ID |
 | `VITE_GEOAPIFY_API_KEY` | Optional origin-restricted browser key for street-level address lookup |
 
 Vite reads frontend variables during the build. Deploy a new build after changing them.

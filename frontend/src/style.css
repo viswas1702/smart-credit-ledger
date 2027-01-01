@@ -107,6 +107,8 @@ textarea { resize: vertical; }
 .shop-scene img { width: min(100%, 75vh); }
 .welcome main { grid-area: 1/2/3; display: grid; place-items: center; padding: 40px 6vw; }
 .auth-card { width: min(100%, 420px); }
+.phone-sign-in { width: 100%; min-height: 54px; background: var(--accent); font-size: 1rem; }
+.phone-sign-in:hover:enabled { background: #803110; }
 .form-intro { margin: 14px 0 32px; color: var(--muted); }
 .book-search { position: relative; }
 .book-search svg { position: absolute; top: 50%; transform: translateY(-50%); left: 15px; color: var(--muted); pointer-events: none; }
