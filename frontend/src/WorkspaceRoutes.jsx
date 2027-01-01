@@ -9,6 +9,7 @@ export default function WorkspaceRoutes(props) {
       <Route path="/books" element={<Books {...props} />} />
       <Route path="/books/:bookId/staff" element={<Books {...props} />} />
       <Route path="/books/:bookId/customers" element={<Books {...props} />} />
+      <Route path="/books/:bookId/customers/add" element={<Books {...props} />} />
       <Route path="/books/:bookId/customers/:customerId/ledger" element={<Books {...props} />} />
       <Route path="*" element={<div><h1>Page not found</h1><Link to="/books">Back to books</Link></div>} />
     </Routes>

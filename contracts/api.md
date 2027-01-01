@@ -15,6 +15,7 @@ The local API base URL is `http://127.0.0.1:8000`. The Vite development server p
 | GET | `/api/books` | Bearer | `200` with a list of book records |
 | POST | `/api/books` | Bearer | `201` with the created book |
 | GET | `/api/books/{book_id}/customers` | Bearer | `200` with a list of customer records and balances |
+| POST | `/api/books/{book_id}/customers/bulk` | Bearer and add customers permission | `201` with created customers and skipped row indices |
 | GET | `/api/books/{book_id}/customers/report.pdf` | Bearer and report permission | `200` with the complete customer balance PDF |
 | POST | `/api/books/{book_id}/customers` | Bearer | `201` with the created customer |
 | GET | `/api/books/{book_id}/customers/{customer_id}/ledger` | Bearer | `200` with the ledger and current balance |
@@ -55,6 +56,10 @@ Book creation accepts an optional `business_type` with one of these values: `Ret
 **Create a book.** Send `{"business_name":"Corner Store","location":"Srikakulam"}`. A trimmed name of 1–120 characters is required. The optional location is a string up to 240 characters and is returned as `null` if omitted or blank. Both list and create return `{id, business_name, location}`. The server determines ownership from the session.
 
 **Create a customer.** Send `{"name":"Ravi","phone":"+91 90000 00001"}`. The trimmed name must be 1–120 characters. The backend removes spaces, parentheses, and hyphens from the phone, then accepts 7–15 digits with an optional leading `+`. The input phone has a 32-character limit. Creation returns `{id, name, phone}`.
+
+**Quick entry.** Add `?summary=true` to the same ledger POST to receive only `balance_paise` and `last_transaction_at`. The same access, locking, idempotency and overpayment rules apply. A repeated key with identical input returns the current summary. For new quick payments the server verifies the resulting balance against a ledger total before commit. The default response remains the full ledger.
+
+**Bulk add.** Send `{"customers":[{"name":"Sample","phone":"9876543210"}]}` with 1–1,000 entries. The same validation as single customer creation applies. A malformed batch returns 422 without inserting any rows. The page submits only ready rows. The response contains `created` (new records with ID, name and phone) and `skipped` (zero-based indices in the submitted array). Existing numbers in this book and repeated numbers are skipped. Indian mobile numbers starting with 6–9 match their +91 equivalents. Each new customer starts at zero due with no transactions.
 
 **List customers.** Each result includes `{id, name, phone, balance_paise, last_transaction_at}`. The last transaction timestamp is `null` when the customer has no ledger entries. The API returns customers in name and ID order within the specified book. The UI can search by name or phone, filter by balance, and sort by name, amount due, or latest ledger activity. Customer editing, archiving, and deletion have no endpoints.
 

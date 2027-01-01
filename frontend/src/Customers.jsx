@@ -2,7 +2,9 @@ import React, { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
 import Ledger from "./Ledger.jsx";
 import Icon from "./Icon.jsx";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useMatch, useNavigate, useParams } from "react-router-dom";
+import BulkCustomers from "./BulkCustomers.jsx";
+import QuickEntry from "./QuickEntry.jsx";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const activityDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
@@ -10,16 +12,18 @@ const activityDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", tim
 export default function Customers({ book, token, onBack, onSessionExpired, ledgerRevision }) {
   const navigate = useNavigate();
   const { customerId } = useParams();
+  const addPage = useMatch("/books/:bookId/customers/add");
   const [customers, setCustomers] = useState(null);
   const [search, setSearch] = useState("");
   const [balanceFilter, setBalanceFilter] = useState("all");
   const [sort, setSort] = useState("name");
-  const [addingCustomer, setAddingCustomer] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
+  const [entry, setEntry] = useState(null);
+  const [notice, setNotice] = useState("");
+  const entryCustomer = entry && customers?.find(customer => customer.id === entry.id);
   const path = `books/${book.id}/customers`;
   const openCustomer = customerId ? customers?.find(customer => String(customer.id) === customerId) : null;
 
@@ -37,9 +41,23 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
     return () => controller.abort();
   }, [path, token, onSessionExpired, attempt, ledgerRevision, customerId, openCustomer]);
 
-  function openForm() {
-    setError("");
-    setAddingCustomer(true);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  function startEntry(id, type) {
+    setNotice("");
+    setEntry({ id, type });
+  }
+
+  function savedEntry(summary, amount) {
+    const { balance_paise, last_transaction_at } = summary;
+    setCustomers(current => current.map(row => row.id === entry.id
+      ? { ...row, balance_paise, last_transaction_at } : row));
+    setNotice(`${entryCustomer.name} · ${rupees.format(amount / 100)} ${entry.type} saved`);
+    setEntry(null);
   }
 
   async function downloadReport() {
@@ -61,38 +79,6 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
       else setDownloadError(error.message);
     } finally {
       setDownloading(false);
-    }
-  }
-
-  async function saveCustomer(event) {
-    event.preventDefault();
-    if (saving) return;
-
-    const data = new FormData(event.currentTarget);
-    const name = data.get("name").trim();
-    const phone = data.get("phone").replace(/[\s()-]/g, "");
-    if (!name || !/^\+?[0-9]{7,15}$/.test(phone)) {
-      setError("Enter a name and a phone number with 7 to 15 digits.");
-      return;
-    }
-
-    setError("");
-    setSaving(true);
-    try {
-      const saved = await apiRequest(path, {
-        method: "POST",
-        token,
-        body: { name, phone }
-      });
-      setCustomers(current => [...current, { ...saved, balance_paise: 0, last_transaction_at: null }]);
-      setSearch("");
-      setBalanceFilter("all");
-      setAddingCustomer(false);
-    } catch (error) {
-      if (error.status === 401) onSessionExpired();
-      else setError(error.message);
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -119,12 +105,25 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
     return byName;
   });
 
-  if (customerId && !customers) {
+  if ((customerId || addPage) && !customers) {
     return <div>
       <Link to={`/books/${book.id}/customers`}>Back to customers</Link>
-      {error ? <p role="alert">{error}</p> : <p role="status">Loading customer…</p>}
+      {error ? <p role="alert">{error}</p> : <p role="status">Loading customers…</p>}
       {error && <button onClick={() => { setError(""); setAttempt(value => value + 1); }}>Try again</button>}
     </div>;
+  }
+  if (addPage) {
+    const back = () => navigate(`/books/${book.id}/customers`, { replace: true });
+    if (!book.permissions?.add_customers) {
+      return <div><p role="alert">You don’t have permission to add customers to this book.</p>
+        <button className="customer-back" onClick={back}>← Back to customers</button></div>;
+    }
+    return <BulkCustomers book={book} customers={customers} token={token} onBack={back}
+      onSessionExpired={onSessionExpired} onSaved={created => {
+        setCustomers(current => [...current, ...created.map(row => ({ ...row, balance_paise: 0, last_transaction_at: null }))]);
+        setSearch("");
+        setBalanceFilter("all");
+      }} />;
   }
   if (customerId && !openCustomer) {
     return <div><h1>Customer not found</h1><Link to={`/books/${book.id}/customers`}>Back to customers</Link></div>;
@@ -143,7 +142,7 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
 
   return (
     <>
-      <button className="button-secondary customer-back" type="button" disabled={saving} onClick={onBack}>
+      <button className="button-secondary customer-back" type="button" onClick={onBack}>
         ← Back to books
       </button>
       <div className="workspace-heading">
@@ -153,18 +152,20 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
         </div>
         <div className="book-page-actions">
           {book.permissions?.download_report && <button className="button-secondary" type="button"
-            disabled={saving || downloading || !customers} onClick={downloadReport}
+            disabled={downloading || !customers} onClick={downloadReport}
             title="Download all customers and balances in this book">
             <Icon name="download" />{downloading ? "Preparing PDF…" : "Download PDF"}
           </button>}
           {book.is_owner && <button className="button-secondary" type="button"
             onClick={() => navigate(`/books/${book.id}/staff`)}><Icon name="people" /> Staff</button>}
-          {customers && !addingCustomer && book.permissions?.add_customers && <button type="button" onClick={openForm}>+ Add customer</button>}
+          {customers && book.permissions?.add_customers && (
+            <button type="button" onClick={() => navigate(`/books/${book.id}/customers/add`)}>+ Add customer</button>
+          )}
         </div>
       </div>
       {downloadError && <p className="auth-error" role="alert">{downloadError}</p>}
 
-      {!addingCustomer && customers && (
+      {customers && (
         <dl className="book-metrics" aria-label="Book summary">
           <div className="book-metric book-metric-due">
             <dt><Icon name="book" />Total due</dt>
@@ -181,114 +182,113 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
         </dl>
       )}
 
-      {addingCustomer ? (
-        <form className="book-form" onSubmit={saveCustomer}>
-          <h2>Add customer</h2>
-          <label htmlFor="customer-name">Customer name</label>
-          <input id="customer-name" name="name" maxLength={120} required disabled={saving} />
-          <label htmlFor="customer-phone">Phone number</label>
-          <input id="customer-phone" name="phone" type="tel"
-            maxLength={32} required disabled={saving} />
-          {error && <p className="auth-error" role="alert">{error}</p>}
-          <div className="book-form-actions">
-            <button type="submit" disabled={saving}>{saving ? "Saving…" : "Save customer"}</button>
-            <button className="button-secondary" type="button" disabled={saving} onClick={() => {
-              setAddingCustomer(false);
-              setError("");
-            }}>Cancel</button>
-          </div>
-        </form>
-      ) : (
-        <div className="customer-list-panel">
-          <div className="customer-list-heading">
-            <h2>Customers</h2>
-            {customers && (
-              <span className="book-count" role="status">
-                {matchingCustomers.length} {matchingCustomers.length === 1 ? "customer" : "customers"}
-              </span>
-            )}
-          </div>
-          {!customers && !error && <p role="status">Loading customers…</p>}
-          {!customers && error && (
-            <>
-              <p className="auth-error" role="alert">{error}</p>
-              <button className="button-secondary customer-retry" type="button" onClick={() => {
-                setError("");
-                setAttempt(value => value + 1);
-              }}>Try again</button>
-            </>
-          )}
-          {customers?.length === 0 && <p>No customers in this book yet.</p>}
-          {customers?.length > 0 && (
-            <>
-              <div className="customer-toolbar">
-                <div className="customer-search-field">
-                  <label htmlFor="customer-search">Search</label>
-                  <div className="book-search">
-                    <Icon name="search" />
-                    <input id="customer-search" type="search" placeholder="Name or phone number"
-                      value={search} onChange={event => setSearch(event.target.value)} />
-                    {search && <button className="search-clear" type="button" onClick={() => setSearch("")}>Clear</button>}
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="balance-filter">Balance</label>
-                  <select id="balance-filter" value={balanceFilter}
-                    onChange={event => setBalanceFilter(event.target.value)}>
-                    <option value="all">All customers</option>
-                    <option value="due">Has dues</option>
-                    <option value="zero">Zero balance</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="customer-sort">Sort by</label>
-                  <select id="customer-sort" value={sort} onChange={event => setSort(event.target.value)}>
-                    <option value="recent">Most Recent</option>
-                    <option value="highest">Highest Amount</option>
-                    <option value="lowest">Least Amount</option>
-                    <option value="name">By Name</option>
-                    <option value="oldest">Oldest</option>
-                  </select>
-                </div>
-              </div>
-              {matchingCustomers.length === 0 ? (
-                <div className="search-empty">
-                  <p role="status">No customers match your search and balance filter.</p>
-                  <button className="button-secondary" type="button" onClick={() => {
-                    setSearch("");
-                    setBalanceFilter("all");
-                  }}>Clear filters</button>
-                </div>
-              ) : (
-                <ul className="customer-list">
-                  {matchingCustomers.map(customer => (
-                    <li key={customer.id}>
-                      <button className="customer-open" type="button"
-                        onClick={() => navigate(`/books/${book.id}/customers/${customer.id}/ledger`)}>
-                        <span className="avatar" aria-hidden="true">{Array.from(customer.name)[0]}</span>
-                        <span className="book-summary">
-                          <strong>{customer.name}</strong>
-                          <span>{customer.phone}</span>
-                        </span>
-                        <span className="last-entry">
-                          {customer.last_transaction_at ? <time dateTime={customer.last_transaction_at}>
-                            {activityDate.format(new Date(customer.last_transaction_at))}
-                          </time> : "No entries"}
-                        </span>
-                        <span className={customer.balance_paise ? "customer-due" : "customer-due settled"}>
-                          <strong>{rupees.format(customer.balance_paise / 100)}</strong>
-                          <span>{customer.balance_paise ? "Due" : "Settled"}</span>
-                        </span>
-                        <Icon name="next" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
+      <div className="customer-list-panel">
+        <div className="customer-list-heading">
+          <h2>Customers</h2>
+          {customers && (
+            <span className="book-count" role="status">
+              {matchingCustomers.length} {matchingCustomers.length === 1 ? "customer" : "customers"}
+            </span>
           )}
         </div>
-      )}
+        {!customers && !error && <p role="status">Loading customers…</p>}
+        {!customers && error && (
+          <>
+            <p className="auth-error" role="alert">{error}</p>
+            <button className="button-secondary customer-retry" type="button" onClick={() => {
+              setError("");
+              setAttempt(value => value + 1);
+            }}>Try again</button>
+          </>
+        )}
+        {customers?.length === 0 && <p>No customers in this book yet.</p>}
+        {customers?.length > 0 && (
+          <>
+            <div className="customer-toolbar">
+              <div className="customer-search-field">
+                <label htmlFor="customer-search">Search</label>
+                <div className="book-search">
+                  <Icon name="search" />
+                  <input id="customer-search" type="search" placeholder="Name or phone number"
+                    value={search} onChange={event => setSearch(event.target.value)} />
+                  {search && <button className="search-clear" type="button" onClick={() => setSearch("")}>Clear</button>}
+                </div>
+              </div>
+              <div>
+                <label htmlFor="balance-filter">Balance</label>
+                <select id="balance-filter" value={balanceFilter}
+                  onChange={event => setBalanceFilter(event.target.value)}>
+                  <option value="all">All customers</option>
+                  <option value="due">Has dues</option>
+                  <option value="zero">Zero balance</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="customer-sort">Sort by</label>
+                <select id="customer-sort" value={sort} onChange={event => setSort(event.target.value)}>
+                  <option value="recent">Most Recent</option>
+                  <option value="highest">Highest Amount</option>
+                  <option value="lowest">Least Amount</option>
+                  <option value="name">By Name</option>
+                  <option value="oldest">Oldest</option>
+                </select>
+              </div>
+            </div>
+            {matchingCustomers.length === 0 ? (
+              <div className="search-empty">
+                <p role="status">No customers match your search and balance filter.</p>
+                <button className="button-secondary" type="button" onClick={() => {
+                  setSearch("");
+                  setBalanceFilter("all");
+                }}>Clear filters</button>
+              </div>
+            ) : (
+              <ul className="customer-list">
+                {matchingCustomers.map(customer => (
+                  <li key={customer.id} className="customer-row">
+                    <button className="customer-open" type="button"
+                      onClick={() => navigate(`/books/${book.id}/customers/${customer.id}/ledger`)}>
+                      <span className="avatar" aria-hidden="true">{Array.from(customer.name)[0]}</span>
+                      <span className="book-summary">
+                        <strong>{customer.name}</strong>
+                        <span>{customer.phone}</span>
+                      </span>
+                      <span className="last-entry">
+                        {customer.last_transaction_at ? <time dateTime={customer.last_transaction_at}>
+                          {activityDate.format(new Date(customer.last_transaction_at))}
+                        </time> : "No entries"}
+                      </span>
+                      <span className={customer.balance_paise ? "customer-due" : "customer-due settled"}>
+                        <strong>{rupees.format(customer.balance_paise / 100)}</strong>
+                        <span>{customer.balance_paise ? "Due" : "Settled"}</span>
+                      </span>
+                      <Icon name="next" />
+                    </button>
+                    {(book.permissions?.credit || book.permissions?.payment) && (
+                      <div className="quick-actions">
+                        {book.permissions.credit && <button type="button" className="quick-credit"
+                          aria-label={`Give credit to ${customer.name}`} onClick={() => startEntry(customer.id, "credit")}>
+                          <Icon name="credit" />Credit
+                        </button>}
+                        {book.permissions.payment && <button type="button" className="quick-payment"
+                          aria-label={`Record payment from ${customer.name}`} disabled={customer.balance_paise <= 0}
+                          onClick={() => startEntry(customer.id, "payment")}>
+                          <Icon name="payment" />Payment
+                        </button>}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+      {notice && <p className="quick-notice" role="status">{notice}</p>}
+      {entryCustomer && book.permissions?.[entry.type] && <QuickEntry
+        customer={entryCustomer} type={entry.type} token={token} path={path}
+        onClose={() => setEntry(null)} onSaved={savedEntry} onSessionExpired={onSessionExpired}
+        onConflict={() => setAttempt(value => value + 1)} />}
     </>
   );
 }
