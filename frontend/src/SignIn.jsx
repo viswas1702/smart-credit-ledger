@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import WorkspaceRoutes from "./WorkspaceRoutes.jsx";
 import { Link, useNavigate } from "react-router-dom";
 import Chat from "./Chat.jsx";
@@ -7,6 +7,10 @@ import shop from "./shop.svg";
 import { apiRequest } from "./api.js";
 
 const sessionKey = "ledger.session";
+const clientId = import.meta.env.VITE_PHONE_EMAIL_CLIENT_ID?.trim();
+const productionLogin = import.meta.env.PROD && clientId && window.location.protocol === "https:";
+const localLogin = import.meta.env.DEV && clientId &&
+  ["http://localhost:5173", "http://127.0.0.1:5173"].includes(window.location.origin);
 
 function PageHeader({ user, busy, onSignOut }) {
   return (
@@ -39,15 +43,10 @@ export default function SignIn() {
   const [user, setUser] = useState(null);
   const [ledgerRevision, setLedgerRevision] = useState(0);
   const [restoring, setRestoring] = useState(Boolean(token));
-  const [phone, setPhone] = useState(
-    import.meta.env.DEV ? import.meta.env.VITE_LOCAL_TEST_PHONE || "+91" : "+91"
-  );
-  const [code, setCode] = useState("");
-  const [codeSent, setCodeSent] = useState(false);
-  const [resendAt, setResendAt] = useState(0);
-  const [secondsLeft, setSecondsLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const widget = useRef(null);
+  const popup = useRef(null);
 
   const sessionExpired = useCallback(() => {
     sessionStorage.removeItem(sessionKey);
@@ -75,56 +74,27 @@ export default function SignIn() {
     return () => controller.abort();
   }, [restoring, token]);
 
-  useEffect(() => {
-    if (!resendAt) return;
-    function updateCountdown() {
-      const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
-      setSecondsLeft(remaining);
-      if (!remaining) setResendAt(0);
-    }
-    updateCountdown();
-    const interval = setInterval(updateCountdown, 1000);
-    return () => clearInterval(interval);
-  }, [resendAt]);
-
-  async function sendCode() {
-    if (busy || (codeSent && resendAt > Date.now())) return;
-    const normalized = phone.replace(/[\s()-]/g, "");
-    if (!/^\+[1-9][0-9]{7,14}$/.test(normalized)) {
-      setError("Enter a mobile number with its country code, such as +91.");
-      return;
-    }
-    setBusy(true);
+  function openPhoneEmail() {
     setError("");
-    try {
-      const result = await authRequest("otp", { method: "POST", body: { phone: normalized } });
-      setPhone(normalized);
-      setCode("");
-      setSecondsLeft(result.resend_after);
-      setResendAt(Date.now() + result.resend_after * 1000);
-      setCodeSent(true);
-    } catch (error) {
-      setError(error.message);
-    } finally {
-      setBusy(false);
-    }
+    const login = new URL("https://www.phone.email/auth/log-in");
+    login.searchParams.set("client_id", clientId);
+    login.searchParams.set("redirect_url", window.location.origin + "/phone-callback.html");
+    popup.current?.close();
+    popup.current = window.open(login.href, "_blank", "popup,width=500,height=600");
+    if (!popup.current) setError("Allow popups for this site and try again.");
   }
 
-  async function submit(event) {
-    event.preventDefault();
-    if (!codeSent) {
-      await sendCode();
-      return;
-    }
+  async function verify(value) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const result = await authRequest("verify", { method: "POST", body: { phone, code } });
+      const result = await authRequest(productionLogin ? "phone-email/token" : "phone-email", {
+        method: "POST", body: productionLogin ? { access_token: value } : { user_json_url: value }
+      });
       sessionStorage.setItem(sessionKey, result.token);
       setToken(result.token);
       setUser({ phone: result.phone });
-      resetCode();
     } catch (error) {
       setError(error.message);
     } finally {
@@ -132,13 +102,24 @@ export default function SignIn() {
     }
   }
 
-  function resetCode() {
-    setCodeSent(false);
-    setCode("");
-    setResendAt(0);
-    setSecondsLeft(0);
-    setError("");
-  }
+  useEffect(() => {
+    if ((!localLogin && !productionLogin) || user || restoring || busy) return;
+    function receive(event) {
+      const source = productionLogin ? popup.current : widget.current?.contentWindow;
+      if (!source || event.source !== source ||
+          event.origin !== window.location.origin || event.data?.type !== "phone-email") return;
+      popup.current = null;
+      const value = productionLogin ? event.data.token : event.data.url;
+      if (!value || typeof value !== "string") {
+        setError("Phone verification did not finish. Please try again.");
+        return;
+      }
+      window.removeEventListener("message", receive);
+      verify(value);
+    }
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [user, restoring, busy]);
 
   async function signOut() {
     setBusy(true);
@@ -172,43 +153,22 @@ export default function SignIn() {
           <div className={user ? "workspace" : "auth-card"}>
             {user ? (
               <WorkspaceRoutes token={token} onSessionExpired={sessionExpired} ledgerRevision={ledgerRevision} />
-            ) : (
-              <form onSubmit={submit} aria-busy={busy}>
-                <span className="eyebrow">{codeSent ? "02 / Verification" : "01 / Mobile number"}</span>
-                <h1>{codeSent ? "Verify your number" : "Sign in"}</h1>
-                {codeSent ? (
-                  <>
-                    <p className="form-intro">Enter the code we sent to <strong>{phone}</strong>.</p>
-                    <label htmlFor="code">Six-digit code</label>
-                    <input key="code" id="code" className="code-input" inputMode="numeric" autoComplete="one-time-code"
-                      pattern="[0-9]{6}" maxLength={6} required value={code}
-                      onChange={event => setCode(event.target.value)} />
-                  </>
+            ) : productionLogin || localLogin ? (
+              <div aria-busy={busy}>
+                <h1>Sign in</h1>
+                <p className="form-intro">Verify your number in the Phone.Email popup.</p>
+                {busy ? <p role="status">Verifying…</p> : productionLogin ? (
+                  <button type="button" className="phone-sign-in" onClick={openPhoneEmail}>
+                    <Icon name="phone" /> Sign in with phone
+                  </button>
                 ) : (
-                  <>
-                    <p className="form-intro">We’ll text you a one-time code.</p>
-                    <label htmlFor="phone">Mobile number</label>
-                    <div className="phone-field">
-                      <Icon name="phone" />
-                      <input key="phone" id="phone" type="tel" autoComplete="tel" maxLength={24}
-                        required value={phone} onChange={event => setPhone(event.target.value)} />
-                    </div>
-                  </>
-                )}
-                <button className="auth-submit" type="submit" disabled={busy}>
-                  {busy ? (codeSent ? "Verifying…" : "Sending…") : (codeSent ? "Verify code" : "Send code")}
-                  <Icon name="next" />
-                </button>
-                {codeSent && (
-                  <div className="auth-actions">
-                    <button type="button" disabled={busy || secondsLeft > 0} onClick={sendCode}>
-                      {secondsLeft > 0 ? `Resend in ${secondsLeft}s` : "Resend code"}
-                    </button>
-                    <button type="button" disabled={busy} onClick={resetCode}>Change number</button>
-                  </div>
+                  <iframe ref={widget} title="Phone.Email verification" src="/phone-email.html"
+                    width="100%" height="54" style={{ display: "block", border: 0 }} />
                 )}
                 {error && <p className="auth-error" role="alert">{error}</p>}
-              </form>
+              </div>
+            ) : (
+              <p role="status">Phone sign-in is unavailable in this environment.</p>
             )}
             {user && error && <p className="auth-error" role="alert">{error}</p>}
           </div>

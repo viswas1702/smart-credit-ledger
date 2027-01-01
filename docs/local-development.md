@@ -26,7 +26,7 @@ python -m backend.migrate_staff
 
 This creates `book_staff` using the configured database and can run again safely. Apply it before deploying the staff update too.
 
-Open a book you own, then choose **Staff** beside Add customer. The staff page at `/books/:bookId/staff` uses that book automatically, with no book selector. Add a staff name and mobile number. Ten-digit Indian mobile numbers are normalized to `+91`. Choose Full access or individual permissions. With no extra permissions, staff have view-only access. Staff sign in through the existing OTP flow using that number. A staff assignment can be created before their first sign-in, and no invitation SMS is sent. Twilio trial recipient restrictions still apply.
+Open a book you own, then choose **Staff** beside Add customer. The staff page at `/books/:bookId/staff` uses that book automatically, with no book selector. Add a staff name and mobile number. Ten-digit Indian mobile numbers are normalized to `+91`. Choose Full access or individual permissions. With no extra permissions, staff have view-only access. Staff sign in through Phone.Email using that number. A staff assignment can be created before their first sign-in, and no invitation SMS is sent.
 
 Full access permits viewing customers and ledgers, adding customers, recording credits and payments, and downloading reports for that book. Staff management stays owner-only. Permissions also apply to AI previews and confirmed changes. Removing access blocks subsequent requests without requiring logout. An already-open screen can display data loaded earlier until it is refreshed.
 
@@ -54,14 +54,12 @@ Create `.env` from [the backend example](../.env.example) if you don't already h
 | Variable | Value |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection URL using the `postgresql+psycopg://` scheme. Preserve the connection parameters supplied by Neon. |
-| `TWILIO_ACCOUNT_SID` | The Twilio account SID beginning with `AC`. |
-| `TWILIO_AUTH_TOKEN` | The account Auth Token. |
-| `TWILIO_VERIFY_SERVICE_SID` | The Verify service SID beginning with `VA`. |
+| `PHONE_EMAIL_LOCAL_CLIENT_ID` | Public Phone.Email client ID for local sign-in. |
 | `FRONTEND_URL` | Optional allowed browser origin. Leave blank for Vite's local API proxy. |
 | `GEMINI_API_KEY` | Key from [Google AI Studio](https://aistudio.google.com/api-keys). Set it on the backend to enable chat for signed-in users. |
 | `GEMINI_MODEL` | Optional Gemini Developer API model ID. Defaults to `gemini-3.5-flash-lite`. |
 
-The Twilio settings are required for real SMS sign-in. With a trial account, use a trial-verified recipient. Keep the database URL and Auth Token private.
+Use the same public client ID in both environment files. Restart both servers after changing configuration. Open http://localhost:5173 and use the Phone.Email popup. Keep the database URL private and use a test database. Never share a verification URL.
 
 After adding the Gemini API key, restart the backend and open **Ask AI** at the bottom of the signed-in dashboard. Chat sends the recent conversation and relevant ledger tool results to Gemini. Keep the key in the backend environment. Ask about books, customers, balances, and transactions, or prepare a credit, payment, customer, or book. Ask AI can prepare several changes from one message. Review the ordered list and choose **Confirm and save** to save them together. If a change fails, the entire set is rolled back.
 
@@ -104,7 +102,7 @@ Set optional frontend values in `frontend/.env.local`, then restart Vite:
 | Variable | Purpose |
 | --- | --- |
 | `VITE_GEOAPIFY_API_KEY` | Enables street-level reverse geocoding when users choose their current location. Without it, the app uses BigDataCloud for broader locality lookup. |
-| `VITE_LOCAL_TEST_PHONE` | Prefills the local development sign-in form. Use a trial-verified number when testing Twilio. |
+| `VITE_PHONE_EMAIL_CLIENT_ID` | Set in `frontend/.env.local` for local phone verification. |
 
 Vite exposes `VITE_` variables to browser code. Keep backend credentials out of this file and restrict the Geoapify key to your frontend origins.
 
@@ -117,7 +115,7 @@ From the repository root:
 npm --prefix frontend run build
 ```
 
-The health integration test runs `SELECT 1` against the configured PostgreSQL database. The auth tests simulate Twilio, and the book, customer, and ledger tests use isolated SQLite databases. No test sends SMS. To skip only the live health check while offline, run:
+The health integration test runs `SELECT 1` against the configured PostgreSQL database. The auth tests simulate Phone.Email, and the book, customer, and ledger tests use isolated SQLite databases. No test sends SMS. To skip only the live health check while offline, run:
 
 ```cmd
 .venv\Scripts\python.exe -m pytest backend\tests -q -k "not health_with_database"

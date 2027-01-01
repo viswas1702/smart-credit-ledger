@@ -3,30 +3,19 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from secrets import token_urlsafe
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
-from twilio.base.exceptions import TwilioRestException
-from twilio.http.http_client import TwilioHttpClient
-from twilio.rest import Client
 
 from database.auth_tables import sessions, users
 
 from .services.connection import engine
+from .services.phone_email import exchange_token, verified_phone
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
-resend_seconds = 60
-
-
-class PhoneRequest(BaseModel):
-    phone: str = Field(pattern=r"^\+[1-9][0-9]{7,14}$")
-
-
-class VerifyRequest(PhoneRequest):
-    code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 def token_hash(token):
@@ -58,49 +47,43 @@ def delete_session(digest):
         connection.execute(delete(sessions).where(sessions.c.token_hash == digest))
 
 
-def verify_service():
-    account = os.getenv("TWILIO_ACCOUNT_SID")
-    token = os.getenv("TWILIO_AUTH_TOKEN")
-    service = os.getenv("TWILIO_VERIFY_SERVICE_SID")
-    if not account or not token or not service:
-        raise HTTPException(503, "SMS sign-in is unavailable.")
-
-    client = Client(account, token, http_client=TwilioHttpClient(timeout=10))
-    return client.verify.v2.services(service)
+class PhoneEmailRequest(BaseModel, extra="forbid"):
+    user_json_url: str = Field(max_length=300)
 
 
-def provider_error(error, *, checking=False):
-    if error.status == 429 or error.code in (60202, 60203, 60245):
-        return HTTPException(429, "Too many attempts. Wait before trying again.")
-    if checking and error.status == 404:
-        return HTTPException(400, "Code expired or invalid. Request a new code.")
-    return HTTPException(503, "SMS verification is unavailable. Try again shortly.")
+class TokenRequest(BaseModel, extra="forbid"):
+    access_token: SecretStr = Field(min_length=1, max_length=4096)
 
 
-@router.post("/otp", status_code=202)
-def send_otp(data: PhoneRequest):
-    service = verify_service()
-    try:
-        service.verifications.create(to=data.phone, channel="sms")
-    except TwilioRestException as error:
-        raise provider_error(error) from None
-    except OSError:
-        raise HTTPException(503, "SMS verification is unavailable. Try again shortly.") from None
-    return {"resend_after": resend_seconds}
-
-
-@router.post("/verify")
-def verify_otp(data: VerifyRequest, response: Response):
-    try:
-        result = verify_service().verification_checks.create(to=data.phone, code=data.code)
-    except TwilioRestException as error:
-        raise provider_error(error, checking=True) from None
-    except OSError:
-        raise HTTPException(503, "SMS verification is unavailable. Try again shortly.") from None
-    if result.status != "approved":
-        raise HTTPException(400, "Incorrect code. Try again.")
+@router.post("/phone-email/token")
+def phone_email_token(data: TokenRequest, request: Request, response: Response):
+    client_id = os.getenv("PHONE_EMAIL_CLIENT_ID", "").strip()
+    origin = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+    if not client_id or not origin.startswith("https://"):
+        raise HTTPException(503, "Phone sign-in is not configured.")
+    if request.headers.get("origin") != origin:
+        raise HTTPException(403, "Unexpected sign-in origin.")
+    token = data.access_token.get_secret_value()
+    if not token.isascii() or not token.isprintable() or " " in token:
+        raise HTTPException(400, "Invalid verification token.")
+    phone = exchange_token(token, client_id)
     response.headers["Cache-Control"] = "no-store"
-    return {"token": create_session(data.phone), "phone": data.phone}
+    return {"token": create_session(phone), "phone": phone}
+
+
+@router.post("/phone-email", include_in_schema=False)
+def phone_email_login(data: PhoneEmailRequest, request: Request, response: Response):
+    client_id = os.getenv("PHONE_EMAIL_LOCAL_CLIENT_ID")
+    if (os.getenv("PHONE_EMAIL_CLIENT_ID") or not client_id or not request.client
+            or request.client.host not in ("127.0.0.1", "::1")
+            or request.url.hostname not in ("localhost", "127.0.0.1")
+            or request.headers.get("origin") not in (
+                "http://localhost:5173", "http://127.0.0.1:5173"
+            )):
+        raise HTTPException(404, "Not found")
+    phone = verified_phone(data.user_json_url, client_id)
+    response.headers["Cache-Control"] = "no-store"
+    return {"token": create_session(phone), "phone": phone}
 
 
 def session_hash(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):

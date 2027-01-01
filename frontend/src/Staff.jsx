@@ -82,7 +82,7 @@ export default function Staff({ book, token, onSessionExpired, onBack }) {
           <div className="staff-layout">
             <form className="book-form" onSubmit={save} aria-busy={busy}>
               <h2>{editing ? "Edit staff access" : "Add staff"}</h2>
-              <p className="book-note">Staff sign in with this mobile number using OTP. No invitation message is sent.</p>
+              <p className="book-note">Staff sign in with this mobile number through Phone.Email. No invitation message is sent.</p>
               <fieldset disabled={busy}>
                 <label htmlFor="staff-name">Name</label>
                 <input id="staff-name" required maxLength={120} value={name} onChange={event => setName(event.target.value)} />

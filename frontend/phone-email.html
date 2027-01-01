@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Phone.Email verification</title>
+    <style>
+      body { margin: 0; }
+      .pe_signin_button { width: 100% !important; }
+      /* Override the widget's inline button colors. */
+      button {
+        box-sizing: border-box;
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        width: 100% !important;
+        margin: 0 !important;
+        height: 54px !important;
+        border: 0 !important;
+        border-radius: 11px !important;
+        background: #a03e16 !important;
+        color: white !important;
+      }
+      button:hover { background: #803110 !important; }
+      button:focus-visible { outline: 2px solid white; outline-offset: -5px; }
+    </style>
+  </head>
+  <body>
+    <div class="pe_signin_button" data-client-id="%VITE_PHONE_EMAIL_CLIENT_ID%"></div>
+    <script>
+      function phoneEmailListener(result) {
+        window.parent.postMessage({ type: "phone-email", url: result?.user_json_url }, location.origin);
+      }
+    </script>
+    <script async src="https://www.phone.email/sign_in_button_v1.js" onerror="phoneEmailListener()"></script>
+  </body>
+</html>

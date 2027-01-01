@@ -103,20 +103,18 @@ textarea { resize: vertical; }
   gap: 4vh;
 }
 .shop-scene p { font-size: clamp(2.65rem, 5vw, 6rem); text-align: center; }
-.shop-scene em, .eyebrow { color: var(--accent); }
+.shop-scene em { color: var(--accent); }
 .shop-scene img { width: min(100%, 75vh); }
 .welcome main { grid-area: 1/2/3; display: grid; place-items: center; padding: 40px 6vw; }
 .auth-card { width: min(100%, 420px); }
-.eyebrow { display: block; font-size: .76rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; margin-bottom: 16px; }
+.phone-sign-in { width: 100%; min-height: 54px; background: var(--accent); font-size: 1rem; }
+.phone-sign-in:hover:enabled { background: #803110; }
 .form-intro { margin: 14px 0 32px; color: var(--muted); }
-.phone-field, .book-search { position: relative; }
-.phone-field svg, .book-search svg { position: absolute; top: 50%; transform: translateY(-50%); left: 15px; color: var(--muted); pointer-events: none; }
-.phone-field input, .book-search input { padding-left: 46px; }
-.auth-card input { min-height: 56px; font-size: 1.125rem; }
-.code-input { letter-spacing: .45em; text-align: center; }
-.auth-submit { width: 100%; min-height: 54px; margin-top: 20px; font-size: 1rem; }
-.auth-submit svg, .book-open svg, .customer-open > svg { transition: transform .2s; }
-.auth-submit:hover svg, button:hover .book-open svg, .customer-open:hover > svg { transform: translateX(4px); }
+.book-search { position: relative; }
+.book-search svg { position: absolute; top: 50%; transform: translateY(-50%); left: 15px; color: var(--muted); pointer-events: none; }
+.book-search input { padding-left: 46px; }
+.book-open svg, .customer-open > svg { transition: transform .2s; }
+button:hover .book-open svg, .customer-open:hover > svg { transform: translateX(4px); }
 .auth-actions { justify-content: space-between; margin-top: 10px; flex-wrap: wrap; }
 .auth-actions button, .customer-back, .search-clear {
   background: none;
