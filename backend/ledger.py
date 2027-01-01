@@ -24,7 +24,7 @@ class NewTransaction(BaseModel):
 
 
 def require_customer(connection: Connection, book_id: int, customer_id: int, *, lock: bool = False):
-    query = select(customers.c.name, customers.c.phone).where(
+    query = select(customers.c.name, customers.c.phone, customers.c.balance_paise).where(
         customers.c.id == customer_id, customers.c.book_id == book_id
     )
     if lock:
@@ -94,19 +94,23 @@ def record_transaction(
     with engine.begin() as connection:
         require_book_access(connection, book_id, phone, permission=data.type)
         # Serialize writes to this customer so concurrent repayments see the latest balance.
-        require_customer(connection, book_id, customer_id, lock=True)
+        customer = require_customer(connection, book_id, customer_id, lock=True)
         previous = connection.execute(select(Transaction.type, Transaction.amount).where(
             Transaction.customer_id == customer_id,
             Transaction.idempotency_key == idempotency_key,
         )).one_or_none()
+        expected_balance = None
         if previous:
             if previous.type != data.type or previous.amount != data.amount:
                 raise HTTPException(409, "This submission key was already used for different changes.")
         else:
             if data.type == "payment":
-                balance_after(ledger_balance(connection, customer_id), data)
+                expected_balance = balance_after(customer["balance_paise"], data)
             insert_transaction(connection, customer_id, data, idempotency_key=idempotency_key)
         ledger = read_ledger(connection, customer_id)
+        # Reuse the response history to catch a stale summary before committing a payment.
+        if expected_balance is not None and ledger["balance_paise"] != expected_balance:
+            raise HTTPException(409, "Customer balance is out of sync. Payment was not saved.")
     response.headers["Cache-Control"] = "no-store"
     return ledger
 
