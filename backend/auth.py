@@ -75,7 +75,7 @@ def verify_login(url, request):
         raise HTTPException(503, "Phone sign-in is not configured.")
     if request.headers.get("origin") != origin:
         raise HTTPException(403, "Unexpected sign-in origin.")
-    return verified_phone(url, client_id, require_client_id=not local)
+    return verified_phone(url, client_id)
 
 
 def session_hash(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):

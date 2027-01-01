@@ -13,7 +13,7 @@ The production setup uses a Render Web Service for FastAPI, a Render Static Site
 1. Set the production website URL and Domain URL in the [Phone.Email widget settings](https://www.phone.email/docs-sign-in-with-phone). The legacy Redirect URL is unused. Use a separate client for localhost if production restricts the domain.
 2. Set `PHONE_EMAIL_CLIENT_ID` and the exact HTTPS `FRONTEND_URL` on the backend. Use the same public ID for `VITE_PHONE_EMAIL_CLIENT_ID` when building React. Never put private keys in Vite variables.
 3. Serve the built `/phone-email.html` widget as a static file before the SPA rewrite. The app posts the private verification URL to FastAPI. Never log the URL or response body.
-4. Test on a staging HTTPS origin with a test account before release. The verified provider response must include a matching `client_id` in production and a recent Last-Modified header. The public guide does not guarantee these fields. Missing evidence blocks sign-in. Confirm login, reload and logout work.
+4. Test on a staging HTTPS origin with a test account before release. The provider response requires a recent Last-Modified header. A mismatched `client_id` blocks sign-in. If the provider omits it, sign-in can proceed but the server cannot confirm the verification was issued for this app. Confirm login, reload and logout work.
 5. Duplicate results are rejected in the current process only. Confirm provider-side single-use verification before handling real customer data across workers or restarts. No database migration is required.
 
 ## Customer balance migration
