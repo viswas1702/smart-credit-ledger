@@ -1,5 +1,7 @@
+from unittest.mock import Mock
+
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, insert
+from sqlalchemy import create_engine, insert, select
 from sqlalchemy.pool import StaticPool
 
 from backend import ledger
@@ -17,6 +19,8 @@ def test_ledger_scopes_entries_and_tracks_the_balance(monkeypatch):
     )
     transactions.metadata.create_all(engine)
     monkeypatch.setattr(ledger, "engine", engine)
+    balance_lookup = Mock(wraps=ledger.ledger_balance)
+    monkeypatch.setattr(ledger, "ledger_balance", balance_lookup)
     owner = "+919876543210"
     monkeypatch.setitem(app.dependency_overrides, signed_in_phone, lambda: owner)
     with engine.begin() as connection:
@@ -33,9 +37,15 @@ def test_ledger_scopes_entries_and_tracks_the_balance(monkeypatch):
         credit = client.post(path, headers={"Idempotency-Key": "credit-1"}, json={"type": "credit", "amount": 50_000})
         assert credit.status_code == 201
         assert credit.json()["balance_paise"] == 50_000
+        balance_lookup.assert_not_called()
+        with engine.connect() as connection:
+            summary = connection.execute(select(customers.c.balance_paise, customers.c.last_transaction_at)).one()
+            assert summary.balance_paise == 50_000
+            assert summary.last_transaction_at == connection.scalar(select(transactions.c.created_at))
 
         payment = client.post(path, headers={"Idempotency-Key": "payment-1"}, json={"type": "payment", "amount": 20_000})
         assert payment.status_code == 201
+        balance_lookup.assert_called_once()
         history = client.get(path).json()
         assert history["balance_paise"] == 30_000
         assert [entry["balance_paise"] for entry in history["transactions"]] == [30_000, 50_000]
@@ -48,6 +58,8 @@ def test_ledger_scopes_entries_and_tracks_the_balance(monkeypatch):
         assert client.post(path, json={"type": "credit", "amount": 0}).status_code == 422
         assert client.get("/api/books/2/customers/1/ledger").status_code == 404
         assert client.get(path).json() == history
+        with engine.connect() as connection:
+            assert connection.scalar(select(customers.c.balance_paise)) == 30_000
         assert client.get("/api/books/2/customers/1/ledger/report.pdf").status_code == 404
         report = client.get(f"{path}/report.pdf")
         assert report.status_code == 200
@@ -62,6 +74,8 @@ def test_ledger_scopes_entries_and_tracks_the_balance(monkeypatch):
         # Replaying a fully paid payment must not run the overpayment check again.
         assert client.post(path, headers={"Idempotency-Key": "overpay"},
                            json={"type": "payment", "amount": 30_000}).json() == retried.json()
+        with engine.connect() as connection:
+            assert connection.scalar(select(customers.c.balance_paise)) == 0
         # A genuinely new submission of the same amount is allowed.
         assert client.post(path, headers={"Idempotency-Key": "credit-2"},
                            json={"type": "credit", "amount": 50_000}).json()["balance_paise"] == 50_000

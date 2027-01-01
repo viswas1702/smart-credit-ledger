@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import Connection, func, insert, select
+from sqlalchemy import Connection, case, func, select, update
 from sqlalchemy.orm import Session
 
 from database.customer_tables import customers
@@ -71,8 +71,19 @@ def balance_after(balance: int, entry: NewTransaction) -> int:
     return balance - entry.amount
 
 
-def insert_transaction(connection: Connection, customer_id: int, entry: NewTransaction):
-    connection.execute(insert(transactions).values(customer_id=customer_id, type=entry.type, amount=entry.amount))
+def insert_transaction(connection: Connection, customer_id: int, entry: NewTransaction, *, idempotency_key=None):
+    # Manual and confirmed AI entries share the caller's transaction and customer lock.
+    with Session(bind=connection) as session:
+        record = Transaction(customer_id=customer_id, type=entry.type, amount=entry.amount,
+                             idempotency_key=idempotency_key)
+        session.add(record)
+        session.flush()
+        delta = entry.amount if entry.type == "credit" else -entry.amount
+        last = customers.c.last_transaction_at
+        session.execute(update(customers).where(customers.c.id == customer_id).values(
+            balance_paise=customers.c.balance_paise + delta,
+            last_transaction_at=case((last > record.created_at, last), else_=record.created_at),
+        ))
 
 
 @router.post("", status_code=201)
@@ -84,19 +95,17 @@ def record_transaction(
         require_book_access(connection, book_id, phone, permission=data.type)
         # Serialize writes to this customer so concurrent repayments see the latest balance.
         require_customer(connection, book_id, customer_id, lock=True)
-        with Session(bind=connection) as session:
-            previous = session.scalar(select(Transaction).where(
-                Transaction.customer_id == customer_id,
-                Transaction.idempotency_key == idempotency_key,
-            ))
-            if previous:
-                if previous.type != data.type or previous.amount != data.amount:
-                    raise HTTPException(409, "This submission key was already used for different changes.")
-            else:
+        previous = connection.execute(select(Transaction.type, Transaction.amount).where(
+            Transaction.customer_id == customer_id,
+            Transaction.idempotency_key == idempotency_key,
+        )).one_or_none()
+        if previous:
+            if previous.type != data.type or previous.amount != data.amount:
+                raise HTTPException(409, "This submission key was already used for different changes.")
+        else:
+            if data.type == "payment":
                 balance_after(ledger_balance(connection, customer_id), data)
-                session.add(Transaction(customer_id=customer_id, type=data.type,
-                                        amount=data.amount, idempotency_key=idempotency_key))
-                session.flush()
+            insert_transaction(connection, customer_id, data, idempotency_key=idempotency_key)
         ledger = read_ledger(connection, customer_id)
     response.headers["Cache-Control"] = "no-store"
     return ledger

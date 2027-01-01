@@ -3,16 +3,53 @@ import re
 from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, insert
+from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, event, insert, update
 from sqlalchemy.pool import StaticPool
 
 from backend import customers as customer_api
 from backend.auth import signed_in_phone
 from backend.main import app
+from backend.migrate_customer_balances import migrate
 from database.auth_tables import users
 from database.book_tables import books
 from database.customer_tables import customers
 from database.transaction_tables import transactions
+
+
+def test_upgrade_and_rebuild_customer_balances():
+    engine = create_engine("sqlite://")
+    old_customers = Table(
+        "customers", MetaData(),
+        Column("id", Integer, primary_key=True),
+        Column("book_id", Integer), Column("name", String), Column("phone", String),
+    )
+    with engine.begin() as connection:
+        old_customers.create(connection)
+        transactions.create(connection)
+        connection.execute(insert(old_customers), [
+            {"id": 1, "book_id": 1, "name": "A", "phone": "1234567890"},
+            {"id": 2, "book_id": 1, "name": "B", "phone": "1234567891"},
+        ])
+        connection.execute(insert(transactions), [
+            {"customer_id": 1, "type": "credit", "amount": 5_000_000_000},
+            {"customer_id": 1, "type": "payment", "amount": 500},
+        ])
+        migrate(connection)
+        expected = customer_api.read_customers(connection, 1)
+        assert expected[0]["balance_paise"] == 4_999_999_500
+        assert expected[0]["last_transaction_at"] is not None
+        assert expected[1]["balance_paise"] == 0
+        assert expected[1]["last_transaction_at"] is None
+        connection.execute(update(customers).values(balance_paise=123))
+        migrate(connection)
+
+        statements = []
+        event.listen(connection, "before_cursor_execute",
+                     lambda conn, cursor, statement, *args: statements.append(statement))
+        assert customer_api.read_customers(connection, 1) == expected
+        assert len(statements) == 1
+        assert "transactions" not in statements[0].lower()
+    engine.dispose()
 
 
 def test_customers_are_scoped_to_an_owned_book(monkeypatch):
@@ -54,6 +91,7 @@ def test_customers_are_scoped_to_an_owned_book(monkeypatch):
                 {"customer_id": customer_id, "type": "credit", "amount": 50_000, "created_at": latest_entry},
                 {"customer_id": customer_id, "type": "payment", "amount": 20_000, "created_at": earlier_entry},
             ])
+            migrate(connection)
         listed = client.get("/api/books/1/customers").json()
         assert len(listed) == 1
         entry_time = datetime.fromisoformat(listed[0].pop("last_transaction_at"))

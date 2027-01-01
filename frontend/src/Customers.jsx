@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
 import Ledger from "./Ledger.jsx";
 import Icon from "./Icon.jsx";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const activityDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
@@ -10,7 +10,6 @@ const activityDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", tim
 export default function Customers({ book, token, onBack, onSessionExpired, ledgerRevision }) {
   const navigate = useNavigate();
   const { customerId } = useParams();
-  const route = useLocation();
   const [customers, setCustomers] = useState(null);
   const [search, setSearch] = useState("");
   const [balanceFilter, setBalanceFilter] = useState("all");
@@ -22,8 +21,11 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
   const path = `books/${book.id}/customers`;
+  const openCustomer = customerId ? customers?.find(customer => String(customer.id) === customerId) : null;
 
   useEffect(() => {
+    // Direct ledger links need the customer list. Opening a loaded customer does not.
+    if (openCustomer) return;
     const controller = new AbortController();
     apiRequest(path, { token, signal: controller.signal })
       .then(setCustomers)
@@ -33,7 +35,7 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
         else setError("Couldn’t load customers. Try again.");
       });
     return () => controller.abort();
-  }, [path, token, onSessionExpired, attempt, ledgerRevision, route.pathname]);
+  }, [path, token, onSessionExpired, attempt, ledgerRevision, customerId, openCustomer]);
 
   function openForm() {
     setError("");
@@ -117,7 +119,6 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
     return byName;
   });
 
-  const openCustomer = customers?.find(customer => String(customer.id) === customerId);
   if (customerId && !customers) {
     return <div>
       <Link to={`/books/${book.id}/customers`}>Back to customers</Link>
@@ -135,7 +136,6 @@ export default function Customers({ book, token, onBack, onSessionExpired, ledge
           setCustomers(current => current.map(customer => customer.id === openCustomer.id
             ? { ...customer, balance_paise: balance }
             : customer));
-          setAttempt(value => value + 1);
         }
         navigate(`/books/${book.id}/customers`);
       }} onSessionExpired={onSessionExpired} />;
