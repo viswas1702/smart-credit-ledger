@@ -3,7 +3,7 @@ import json
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event, func, insert, select
+from sqlalchemy import create_engine, event, func, insert, select, update
 from sqlalchemy.pool import StaticPool
 
 from backend import books as book_api, chat, chat_changes, chat_tools, customers as customer_api, ledger, staff
@@ -46,6 +46,83 @@ def grant(client, **permissions):
     return client.post("/api/books/1/staff", json={
         "name": "Assistant", "phone": "9876543210", "permissions": permissions,
     })
+
+
+def test_quick_entry_updates_summary_without_loading_history(workplace, monkeypatch):
+    client, actor, engine = workplace
+    path = "/api/books/1/customers/1/ledger?summary=true"
+    grant(client, payment=True)
+    monkeypatch.setattr(ledger, "read_ledger", lambda *_: pytest.fail("Quick entry loaded history"))
+
+    def submit(kind, amount, key):
+        return client.post(path, headers={"Idempotency-Key": key}, json={"type": kind, "amount": amount})
+
+    credit = submit("credit", 5050, "sale")
+    assert credit.status_code == 201
+    assert set(credit.json()) == {"balance_paise", "last_transaction_at"}
+    assert credit.json()["balance_paise"] == 15050
+    assert credit.json()["last_transaction_at"]
+    assert submit("credit", 5050, "sale").json() == credit.json()
+    assert submit("credit", 5000, "sale").status_code == 409
+    actor["phone"] = WORKER
+    assert submit("credit", 100, "forbidden").status_code == 403
+    assert submit("payment", 15051, "too-much").status_code == 409
+    payment = submit("payment", 15050, "pay")
+    assert payment.status_code == 201
+    assert payment.json()["balance_paise"] == 0
+    assert submit("payment", 15050, "pay").json() == payment.json()
+    with engine.begin() as connection:
+        connection.execute(update(customers).where(customers.c.id == 1).values(balance_paise=100))
+    assert submit("payment", 100, "stale").status_code == 409
+    with engine.connect() as connection:
+        assert connection.scalar(select(func.count()).select_from(transactions)) == 3
+
+
+def test_bulk_customers_are_scoped_and_skip_duplicate_numbers(workplace):
+    client, actor, engine = workplace
+    path = "/api/books/1/customers/bulk"
+    batch = {"customers": [
+        {"name": "Existing", "phone": "+91 98765 43211"},
+        {"name": "  New customer  ", "phone": "98765-43212"},
+        {"name": "Same number", "phone": "+919876543212"},
+        {"name": "Another", "phone": "+12025550122"},
+    ]}
+    assert client.post("/api/books/2/customers/bulk", json=batch).status_code == 404
+    grant(client)
+    actor["phone"] = WORKER
+    assert client.post(path, json=batch).status_code == 403
+    actor["phone"] = OWNER
+    assert client.put(f"/api/books/1/staff/{WORKER}", json={
+        "name": "Assistant", "phone": WORKER, "permissions": {"add_customers": True},
+    }).status_code == 200
+    actor["phone"] = WORKER
+    inserts = []
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def count_insert(conn, cursor, statement, params, context, many):
+        if context.isinsert:
+            inserts.append(statement)
+
+    response = client.post(path, json=batch)
+    assert response.status_code == 201
+    assert response.json()["skipped"] == [0, 2]
+    assert {row["name"] for row in response.json()["created"]} == {"New customer", "Another"}
+    assert client.post(path, json=batch).json() == {"created": [], "skipped": [0, 1, 2, 3]}
+    assert len(inserts) == 1
+    listed = client.get("/api/books/1/customers").json()
+    assert len(listed) == 3
+    assert all(row["balance_paise"] == 0 and row["last_transaction_at"] is None
+               for row in listed if row["name"] != "Ravi")
+    actor["phone"] = OTHER
+    assert len(client.post("/api/books/2/customers/bulk", json=batch).json()["created"]) == 3
+
+
+def test_bulk_invalid_payload_does_not_partially_save(workplace):
+    client, _, _ = workplace
+    valid = {"name": "Test", "phone": "9876543210"}
+    for rows in ([], [valid, {"name": "Bad", "phone": "12"}], [valid] * 1001):
+        assert client.post("/api/books/1/customers/bulk", json={"customers": rows}).status_code == 422
+    assert len(client.get("/api/books/1/customers").json()) == 1
 
 
 def test_mixed_book_list_uses_one_query_without_auth_lookup(workplace):

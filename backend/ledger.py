@@ -24,7 +24,7 @@ class NewTransaction(BaseModel):
 
 
 def require_customer(connection: Connection, book_id: int, customer_id: int, *, lock: bool = False):
-    query = select(customers.c.name, customers.c.phone, customers.c.balance_paise).where(
+    query = select(customers.c.name, customers.c.phone, customers.c.balance_paise, customers.c.last_transaction_at).where(
         customers.c.id == customer_id, customers.c.book_id == book_id
     )
     if lock:
@@ -80,16 +80,16 @@ def insert_transaction(connection: Connection, customer_id: int, entry: NewTrans
         session.flush()
         delta = entry.amount if entry.type == "credit" else -entry.amount
         last = customers.c.last_transaction_at
-        session.execute(update(customers).where(customers.c.id == customer_id).values(
+        return session.execute(update(customers).where(customers.c.id == customer_id).values(
             balance_paise=customers.c.balance_paise + delta,
             last_transaction_at=case((last > record.created_at, last), else_=record.created_at),
-        ))
+        ).returning(customers.c.balance_paise, customers.c.last_transaction_at)).mappings().one()
 
 
 @router.post("", status_code=201)
 def record_transaction(
     book_id: int, customer_id: int, data: NewTransaction, response: Response, idempotency_key: RequestKey,
-    phone: str = Depends(signed_in_phone),
+    phone: str = Depends(signed_in_phone), summary: bool = False,
 ):
     with engine.begin() as connection:
         require_book_access(connection, book_id, phone, permission=data.type)
@@ -106,11 +106,16 @@ def record_transaction(
         else:
             if data.type == "payment":
                 expected_balance = balance_after(customer["balance_paise"], data)
-            insert_transaction(connection, customer_id, data, idempotency_key=idempotency_key)
-        ledger = read_ledger(connection, customer_id)
-        # Reuse the response history to catch a stale summary before committing a payment.
-        if expected_balance is not None and ledger["balance_paise"] != expected_balance:
-            raise HTTPException(409, "Customer balance is out of sync. Payment was not saved.")
+            customer = insert_transaction(connection, customer_id, data, idempotency_key=idempotency_key)
+        if summary:
+            ledger = {"balance_paise": customer["balance_paise"], "last_transaction_at": customer["last_transaction_at"]}
+        else:
+            ledger = read_ledger(connection, customer_id)
+        if expected_balance is not None:
+            # Preserve the mismatch guard even when the caller doesn't need the history.
+            actual = ledger_balance(connection, customer_id) if summary else ledger["balance_paise"]
+            if actual != expected_balance:
+                raise HTTPException(409, "Customer balance is out of sync. Payment was not saved.")
     response.headers["Cache-Control"] = "no-store"
     return ledger
 

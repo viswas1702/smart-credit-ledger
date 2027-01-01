@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { apiRequest } from "./api.js";
+import { parsePaise } from "./amount.js";
 import Icon from "./Icon.jsx";
 import { customerContact } from "./customerContact.js";
 
@@ -41,13 +42,11 @@ export default function Ledger({ book, customer, token, onBack, onSessionExpired
   async function saveTransaction(event) {
     event.preventDefault();
     if (submitting.current) return;
-    const amount = new FormData(event.currentTarget).get("amount").trim();
-    if (!/^[0-9]{1,8}(\.[0-9]{1,2})?$/.test(amount)) {
+    const paise = parsePaise(new FormData(event.currentTarget).get("amount"));
+    if (paise === null) {
       setError("Enter a rupee amount with up to two decimal places.");
       return;
     }
-    const [whole, fraction = ""] = amount.split(".");
-    const paise = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
     if (paise === 0) {
       setError("Enter an amount greater than zero.");
       return;
